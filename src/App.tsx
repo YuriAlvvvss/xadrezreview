@@ -1,40 +1,40 @@
 import { useState } from 'react';
+import { AnalysisDebugView } from './components/analysis/AnalysisDebugView';
+import { AnalysisProgress } from './components/analysis/AnalysisProgress';
 import { ImportView } from './components/import/ImportView';
-import { ParsedGamePreview } from './components/import/ParsedGamePreview';
 import { Header } from './components/layout/Header';
-import { parsePgn, parsePgnToGameSummary, PgnParseError } from './core/pgnParser';
-import type { GameSummary, ParsedGame } from './types/chess';
-
-interface SelectedGameState {
-  summary: GameSummary;
-  parsed: ParsedGame;
-}
+import { DEFAULT_ANALYSIS_DEPTH } from './core/analyzer';
+import { parsePgnToGameSummary, PgnParseError } from './core/pgnParser';
+import { useGameAnalysis } from './hooks/useGameAnalysis';
+import type { GameSummary } from './types/chess';
 
 export function App() {
-  const [selectedGame, setSelectedGame] = useState<SelectedGameState | null>(null);
+  const {
+    status,
+    analysis,
+    analyzingGame,
+    progress,
+    error: analysisError,
+    isRestoredFromCache,
+    startAnalysis,
+    cancelAnalysis,
+    clearAnalysis,
+  } = useGameAnalysis();
+
   const [parseError, setParseError] = useState<string | null>(null);
 
   const handleSelectGame = (game: GameSummary) => {
     setParseError(null);
-    try {
-      const parsed = parsePgn(game.pgn);
-      setSelectedGame({ summary: game, parsed });
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch (err) {
-      const message =
-        err instanceof PgnParseError
-          ? err.message
-          : 'Não foi possível carregar o PGN desta partida.';
-      setParseError(message);
-    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    void startAnalysis(game, DEFAULT_ANALYSIS_DEPTH);
   };
 
   const handleSubmitPgn = (rawPgn: string) => {
     setParseError(null);
     try {
-      const { summary, parsed } = parsePgnToGameSummary(rawPgn);
-      setSelectedGame({ summary, parsed });
+      const { summary } = parsePgnToGameSummary(rawPgn);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      void startAnalysis(summary, DEFAULT_ANALYSIS_DEPTH);
     } catch (err) {
       const message =
         err instanceof PgnParseError
@@ -45,30 +45,47 @@ export function App() {
   };
 
   const handleBackToImport = () => {
-    setSelectedGame(null);
     setParseError(null);
+    if (status === 'analyzing') {
+      cancelAnalysis();
+    } else {
+      clearAnalysis();
+    }
   };
+
+  const isAnalyzing = status === 'analyzing' && analyzingGame !== null;
+  const isCompleted = status === 'completed' && analysis !== null;
+  const externalError = parseError || analysisError;
 
   return (
     <div className="min-h-screen bg-[#090d16] text-slate-100">
-      <Header showBackAction={selectedGame !== null} onBack={handleBackToImport} />
+      <Header showBackAction={isAnalyzing || isCompleted} onBack={handleBackToImport} />
 
       <main>
-        {/* Mantém ImportView montada para preservar a lista de partidas ao clicar em "Voltar" */}
-        <div className={selectedGame ? 'hidden' : 'block'}>
+        {/* Mantém ImportView montada para preservar a lista de partidas buscadas ao voltar/cancelar */}
+        <div className={isAnalyzing || isCompleted ? 'hidden' : 'block'}>
           <ImportView
-            externalError={parseError}
+            externalError={externalError}
             onClearExternalError={() => setParseError(null)}
             onSelectGame={handleSelectGame}
             onSubmitPgn={handleSubmitPgn}
           />
         </div>
 
-        {selectedGame && (
-          <ParsedGamePreview
-            game={selectedGame.summary}
-            parsed={selectedGame.parsed}
-            onBack={handleBackToImport}
+        {isAnalyzing && (
+          <AnalysisProgress
+            game={analyzingGame}
+            progress={progress}
+            depth={DEFAULT_ANALYSIS_DEPTH}
+            onCancel={cancelAnalysis}
+          />
+        )}
+
+        {isCompleted && (
+          <AnalysisDebugView
+            analysis={analysis}
+            isRestoredFromCache={isRestoredFromCache}
+            onNewAnalysis={clearAnalysis}
           />
         )}
       </main>
