@@ -122,7 +122,11 @@ function extractOpeningFromChessCom(game: ChessComRawGame): { eco?: string; open
   };
 }
 
-function toGameSummary(game: ChessComRawGame, index: number): GameSummary {
+function toGameSummary(
+  game: ChessComRawGame,
+  index: number,
+  searchedUsername: string,
+): GameSummary {
   const { eco, openingName } = extractOpeningFromChessCom(game);
   const pgn = game.pgn!.trim();
 
@@ -146,6 +150,7 @@ function toGameSummary(game: ChessComRawGame, index: number): GameSummary {
     playedAt: game.end_time ? new Date(game.end_time * 1000).toISOString() : undefined,
     eco,
     openingName,
+    importedForUsername: searchedUsername,
   };
 }
 
@@ -233,7 +238,7 @@ export async function fetchChessComGames(
       if (!isValidPlayablePgn(game.pgn)) continue;
 
       collected.push({
-        summary: toGameSummary(game, collected.length),
+        summary: toGameSummary(game, collected.length, displayName),
         endTime: game.end_time ?? 0,
       });
     }

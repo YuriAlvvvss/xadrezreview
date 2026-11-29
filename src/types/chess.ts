@@ -49,6 +49,8 @@ export interface GameSummary {
   playedAt?: string;       // ISO 8601
   eco?: string;            // Aproveitado na Fase 2
   openingName?: string;    // Quando disponível na API ou cabeçalho PGN
+  /** Apelido pesquisado na importação (Chess.com/Lichess) para orientação inicial inteligente */
+  importedForUsername?: string;
 }
 
 export interface OpeningInfo {

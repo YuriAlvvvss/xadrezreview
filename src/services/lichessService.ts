@@ -103,7 +103,7 @@ function mapLichessTimeControl(game: LichessRawGame): string {
   return 'Não informado';
 }
 
-function toGameSummary(game: LichessRawGame): GameSummary {
+function toGameSummary(game: LichessRawGame, searchedUsername: string): GameSummary {
   const timestamp = game.lastMoveAt ?? game.createdAt;
 
   return {
@@ -126,6 +126,7 @@ function toGameSummary(game: LichessRawGame): GameSummary {
     playedAt: timestamp ? new Date(timestamp).toISOString() : undefined,
     eco: game.opening?.eco,
     openingName: game.opening?.name,
+    importedForUsername: searchedUsername,
   };
 }
 
@@ -203,7 +204,7 @@ export async function fetchLichessGames(
     if (typeof parsedLine.pgn !== 'string' || !parsedLine.pgn.trim()) continue;
     if (!isValidPlayablePgn(parsedLine.pgn)) continue;
 
-    games.push(toGameSummary(parsedLine));
+    games.push(toGameSummary(parsedLine, cleanedUser));
   }
 
   return games;

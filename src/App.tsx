@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { AnalysisDebugView } from './components/analysis/AnalysisDebugView';
 import { AnalysisProgress } from './components/analysis/AnalysisProgress';
 import { ImportView } from './components/import/ImportView';
 import { Header } from './components/layout/Header';
+import { ReviewView } from './components/review/ReviewView';
 import { DEFAULT_ANALYSIS_DEPTH } from './core/analyzer';
 import { parsePgnToGameSummary, PgnParseError } from './core/pgnParser';
 import { useGameAnalysis } from './hooks/useGameAnalysis';
@@ -82,7 +82,8 @@ export function App() {
         )}
 
         {isCompleted && (
-          <AnalysisDebugView
+          <ReviewView
+            key={`${analysis.game.id}-${analysis.analyzedAt}`}
             analysis={analysis}
             isRestoredFromCache={isRestoredFromCache}
             onNewAnalysis={clearAnalysis}
