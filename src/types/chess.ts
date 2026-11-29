@@ -2,6 +2,8 @@ export type GameSource = 'chesscom' | 'lichess' | 'pgn' | 'sample';
 
 export type PieceColor = 'w' | 'b';
 
+export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
+
 export type GameResult = '1-0' | '0-1' | '1/2-1/2' | '*';
 
 export type TimeClass = 'bullet' | 'blitz' | 'rapid' | 'classical' | 'daily' | 'unknown';
@@ -62,7 +64,7 @@ export interface MoveAnalysis {
   uci: string;                     // Ex.: "g1f3", "e7e8q"
   from: string;                    // Ex.: "g1"
   to: string;                      // Ex.: "f3"
-  promotion?: 'q' | 'r' | 'b' | 'n';
+  promotion?: PromotionPiece;
   fenBefore: string;
   fenAfter: string;
 
@@ -121,3 +123,30 @@ export interface EngineManifest {
   variant: string;
   packageVersion: string;
 }
+
+export interface ParsedMove {
+  ply: number;
+  moveNumber: number;
+  color: PieceColor;
+  san: string;
+  uci: string;
+  from: string;
+  to: string;
+  promotion?: PromotionPiece;
+  fenBefore: string;
+  fenAfter: string;
+}
+
+export interface ParsedGame {
+  initialFen: string;
+  isCustomInitialFen: boolean;
+  finalFen: string;
+  headers: Record<string, string>;
+  moves: ParsedMove[];
+  totalPlies: number;
+  fullMoves: number;
+  isCheckmate: boolean;
+  isDraw: boolean;
+  checkmateWinner?: PieceColor;
+}
+
