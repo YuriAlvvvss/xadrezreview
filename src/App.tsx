@@ -1,12 +1,28 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { AnalysisProgress } from './components/analysis/AnalysisProgress';
 import { ImportView } from './components/import/ImportView';
+import { Footer } from './components/layout/Footer';
 import { Header } from './components/layout/Header';
-import { ReviewView } from './components/review/ReviewView';
 import { DEFAULT_ANALYSIS_DEPTH } from './core/analyzer';
 import { parsePgnToGameSummary, PgnParseError } from './core/pgnParser';
 import { useGameAnalysis } from './hooks/useGameAnalysis';
 import type { GameSummary } from './types/chess';
+
+const ReviewView = lazy(() =>
+  import('./components/review/ReviewView').then((module) => ({
+    default: module.ReviewView,
+  })),
+);
+
+function ReviewViewFallback() {
+  return (
+    <div className="mx-auto flex max-w-[1280px] items-center justify-center gap-2.5 px-4 py-24 text-sm text-slate-400">
+      <Loader2 className="h-5 w-5 animate-spin text-emerald-400" />
+      <span>Carregando tela de revisão...</span>
+    </div>
+  );
+}
 
 export function App() {
   const {
@@ -19,18 +35,24 @@ export function App() {
     startAnalysis,
     cancelAnalysis,
     clearAnalysis,
+    clearError,
   } = useGameAnalysis();
 
   const [parseError, setParseError] = useState<string | null>(null);
 
-  const handleSelectGame = (game: GameSummary) => {
+  const handleClearErrors = () => {
     setParseError(null);
+    clearError();
+  };
+
+  const handleSelectGame = (game: GameSummary) => {
+    handleClearErrors();
     window.scrollTo({ top: 0, behavior: 'smooth' });
     void startAnalysis(game, DEFAULT_ANALYSIS_DEPTH);
   };
 
   const handleSubmitPgn = (rawPgn: string) => {
-    setParseError(null);
+    handleClearErrors();
     try {
       const { summary } = parsePgnToGameSummary(rawPgn);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -45,7 +67,7 @@ export function App() {
   };
 
   const handleBackToImport = () => {
-    setParseError(null);
+    handleClearErrors();
     if (status === 'analyzing') {
       cancelAnalysis();
     } else {
@@ -58,15 +80,15 @@ export function App() {
   const externalError = parseError || analysisError;
 
   return (
-    <div className="min-h-screen bg-[#090d16] text-slate-100">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-[#090d16] text-slate-100">
       <Header showBackAction={isAnalyzing || isCompleted} onBack={handleBackToImport} />
 
-      <main>
+      <main className="flex-1">
         {/* Mantém ImportView montada para preservar a lista de partidas buscadas ao voltar/cancelar */}
         <div className={isAnalyzing || isCompleted ? 'hidden' : 'block'}>
           <ImportView
             externalError={externalError}
-            onClearExternalError={() => setParseError(null)}
+            onClearExternalError={handleClearErrors}
             onSelectGame={handleSelectGame}
             onSubmitPgn={handleSubmitPgn}
           />
@@ -82,14 +104,18 @@ export function App() {
         )}
 
         {isCompleted && (
-          <ReviewView
-            key={`${analysis.game.id}-${analysis.analyzedAt}`}
-            analysis={analysis}
-            isRestoredFromCache={isRestoredFromCache}
-            onNewAnalysis={clearAnalysis}
-          />
+          <Suspense fallback={<ReviewViewFallback />}>
+            <ReviewView
+              key={`${analysis.game.id}-${analysis.analyzedAt}`}
+              analysis={analysis}
+              isRestoredFromCache={isRestoredFromCache}
+              onNewAnalysis={clearAnalysis}
+            />
+          </Suspense>
         )}
       </main>
+
+      <Footer />
     </div>
   );
 }

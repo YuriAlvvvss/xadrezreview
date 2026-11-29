@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   ClipboardPaste,
@@ -61,6 +61,12 @@ export function ImportView({
   });
 
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   const handleTabChange = (tab: ImportTab) => {
     abortControllerRef.current?.abort();

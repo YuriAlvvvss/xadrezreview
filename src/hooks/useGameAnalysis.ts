@@ -64,6 +64,7 @@ export interface UseGameAnalysisResult {
   startAnalysis: (game: GameSummary, depth?: number) => Promise<void>;
   cancelAnalysis: () => void;
   clearAnalysis: () => void;
+  clearError: () => void;
 }
 
 export function useGameAnalysis(): UseGameAnalysisResult {
@@ -118,6 +119,11 @@ export function useGameAnalysis(): UseGameAnalysisResult {
     setError(null);
     setIsRestoredFromCache(false);
     setStatus('idle');
+  }, []);
+
+  const clearError = useCallback(() => {
+    setError(null);
+    setStatus((prev) => (prev === 'error' ? 'idle' : prev));
   }, []);
 
   const startAnalysis = useCallback(
@@ -202,5 +208,6 @@ export function useGameAnalysis(): UseGameAnalysisResult {
     startAnalysis,
     cancelAnalysis,
     clearAnalysis,
+    clearError,
   };
 }

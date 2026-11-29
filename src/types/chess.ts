@@ -119,13 +119,6 @@ export interface AnalysisProgress {
   phase: 'loading-engine' | 'analyzing' | 'finalizing';
 }
 
-export interface EngineManifest {
-  scriptFile: string;
-  wasmFile: string;
-  variant: string;
-  packageVersion: string;
-}
-
 export interface ParsedMove {
   ply: number;
   moveNumber: number;

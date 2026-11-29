@@ -1,12 +1,30 @@
-import { useCallback, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { ArrowLeft, ExternalLink, Keyboard } from 'lucide-react';
 import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation';
 import type { GameAnalysis, GameSummary } from '../../types/chess';
 import { BoardPanel } from './BoardPanel';
-import { EvalChart } from './EvalChart';
 import { MoveList } from './MoveList';
 import { NavigationControls } from './NavigationControls';
 import { ReviewSummaryCard } from './ReviewSummaryCard';
+
+const EvalChart = lazy(() =>
+  import('./EvalChart').then((module) => ({
+    default: module.EvalChart,
+  })),
+);
+
+function EvalChartSkeleton() {
+  return (
+    <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          Gráfico de Vantagem
+        </span>
+      </div>
+      <div className="h-[116px] w-full animate-pulse rounded-xl border border-slate-800/90 bg-[#0b1120]" />
+    </section>
+  );
+}
 
 interface ReviewViewProps {
   analysis: GameAnalysis;
@@ -181,13 +199,15 @@ export function ReviewView({
             isRestoredFromCache={isRestoredFromCache}
           />
 
-          <EvalChart
-            initialEval={analysis.initialEval}
-            initialWhiteWinPercent={analysis.initialWhiteWinPercent}
-            moves={analysis.moves}
-            currentPly={currentPly}
-            onSelectPly={handleSelectPly}
-          />
+          <Suspense fallback={<EvalChartSkeleton />}>
+            <EvalChart
+              initialEval={analysis.initialEval}
+              initialWhiteWinPercent={analysis.initialWhiteWinPercent}
+              moves={analysis.moves}
+              currentPly={currentPly}
+              onSelectPly={handleSelectPly}
+            />
+          </Suspense>
 
           <MoveList
             moves={analysis.moves}

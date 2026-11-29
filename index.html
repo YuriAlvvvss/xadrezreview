@@ -3,13 +3,41 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#090d16" />
+    <title>XadrezReview — Revisão Gratuita e Ilimitada de Partidas de Xadrez</title>
     <meta
       name="description"
-      content="XadrezReview — Revisão de partidas de xadrez gratuita, ilimitada e 100% no navegador com Stockfish."
+      content="Revise suas partidas do Chess.com, Lichess ou PGN com Stockfish 19 rodando 100% no navegador. Gráfico de vantagem, precisão (%), classificação de lances e melhor lance — grátis e sem limite diário."
     />
-    <title>XadrezReview — Revisão de Partidas de Xadrez</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href="https://xadrezreview.tech/" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:site_name" content="XadrezReview" />
+    <meta property="og:url" content="https://xadrezreview.tech/" />
+    <meta
+      property="og:title"
+      content="XadrezReview — Revisão Gratuita e Ilimitada de Partidas de Xadrez"
+    />
+    <meta
+      property="og:description"
+      content="Analise suas partidas de xadrez lance a lance direto no navegador com Stockfish WASM, barra de avaliação, gráfico de vantagem e precisão — sem login e sem limite diário."
+    />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary" />
+    <meta
+      name="twitter:title"
+      content="XadrezReview — Revisão Gratuita de Partidas de Xadrez"
+    />
+    <meta
+      name="twitter:description"
+      content="Revisão visual de partidas do Chess.com, Lichess ou PGN rodando 100% no navegador com Stockfish 19 WASM."
+    />
   </head>
-  <body class="bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+  <body class="bg-[#090d16] text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
