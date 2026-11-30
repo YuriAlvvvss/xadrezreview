@@ -18,7 +18,7 @@ const ReviewView = lazy(() =>
 
 function ReviewViewFallback() {
   return (
-    <div className="mx-auto flex max-w-[1280px] items-center justify-center gap-2.5 px-4 py-24 text-sm text-[#b5b0a6]">
+    <div className="mx-auto flex flex-1 items-center justify-center gap-2.5 px-4 py-24 text-sm text-[#b5b0a6]">
       <Loader2 className="h-5 w-5 animate-spin text-emerald-400" />
       <span>Carregando tela de revisão...</span>
     </div>
@@ -130,7 +130,11 @@ export function App() {
   const headerMode = isCompleted ? 'review' : isAnalyzing ? 'analyzing' : 'import';
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-clip bg-[#161512] text-[#f3f1ed]">
+    <div
+      className={`flex min-h-screen flex-col overflow-x-clip bg-[#161512] text-[#f3f1ed] ${
+        isCompleted ? 'lg:h-dvh lg:overflow-hidden' : ''
+      }`}
+    >
       <Header
         mode={headerMode}
         onBack={handleBackToImport}
@@ -139,7 +143,7 @@ export function App() {
         onSelectBoardTheme={setBoardTheme}
       />
 
-      <main className="flex-1">
+      <main className={isCompleted ? 'flex-1 lg:flex lg:min-h-0 lg:flex-col' : 'flex-1'}>
         {/* Mantém ImportView montada para preservar a lista de partidas buscadas ao voltar/cancelar */}
         <div className={isAnalyzing || isCompleted ? 'hidden' : 'block'}>
           <ImportView
@@ -175,7 +179,9 @@ export function App() {
         )}
       </main>
 
-      <Footer />
+      <div className={isCompleted ? 'lg:hidden' : undefined}>
+        <Footer />
+      </div>
     </div>
   );
 }

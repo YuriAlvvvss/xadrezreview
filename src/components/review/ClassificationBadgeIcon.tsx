@@ -33,7 +33,7 @@ export const BADGE_VISUALS: Record<ClassificationBadgeKind, BadgeVisualConfig> =
   },
   inaccuracy: {
     bg: '#eab308',
-    fg: '#0f172a',
+    fg: '#161512',
     defaultLabel: 'Imprecisão',
   },
   mistake: {

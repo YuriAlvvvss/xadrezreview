@@ -80,7 +80,7 @@ export function SquareBadgeOverlay({
             kind={kind}
             size="board"
             label={label}
-            className="ring-2 ring-slate-950/80 shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
+            className="ring-2 ring-[#161512]/85 shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
           />
         </div>
       </div>

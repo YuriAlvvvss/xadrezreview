@@ -24,6 +24,7 @@ export function MoveList({
 }: MoveListProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const activeMoveRef = useRef<HTMLButtonElement | null>(null);
+  const hasMountedRef = useRef(false);
 
   const rows = useMemo<MoveRow[]>(() => {
     const grouped: MoveRow[] = [];
@@ -47,10 +48,13 @@ export function MoveList({
   // Auto-scroll contido exclusivamente no container da lista (sem rolar a página externa)
   useEffect(() => {
     const container = containerRef.current;
+    const scrollBehavior: ScrollBehavior = hasMountedRef.current ? 'smooth' : 'auto';
+    hasMountedRef.current = true;
+
     if (!container) return;
 
     if (currentPly === 0) {
-      container.scrollTo({ top: 0, behavior: 'smooth' });
+      container.scrollTo({ top: 0, behavior: scrollBehavior });
       return;
     }
 
@@ -59,26 +63,26 @@ export function MoveList({
 
     const containerRect = container.getBoundingClientRect();
     const elRect = activeEl.getBoundingClientRect();
-    const padding = 12;
+    const padding = 10;
 
     if (elRect.top < containerRect.top + padding) {
       const delta = elRect.top - (containerRect.top + padding);
       container.scrollTo({
         top: Math.max(0, container.scrollTop + delta),
-        behavior: 'smooth',
+        behavior: scrollBehavior,
       });
     } else if (elRect.bottom > containerRect.bottom - padding) {
       const delta = elRect.bottom - (containerRect.bottom - padding);
       container.scrollTo({
         top: container.scrollTop + delta,
-        behavior: 'smooth',
+        behavior: scrollBehavior,
       });
     }
   }, [currentPly]);
 
   const renderMoveCell = (move: MoveAnalysis | undefined) => {
     if (!move) {
-      return <span className="px-2.5 py-1.5 font-mono text-xs text-slate-600">—</span>;
+      return <span className="px-2.5 py-1 font-mono text-xs text-[#57534e]">—</span>;
     }
 
     const isActive = move.ply === currentPly;
@@ -99,12 +103,12 @@ export function MoveList({
             ? `${meta.label} (${move.san}) — Clique para voltar à partida neste lance`
             : `${meta.label} (${move.san})${openingHint}`
         }
-        className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left font-mono text-xs transition ${
+        className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left font-mono text-xs transition ${
           isActive
             ? isExploringPv
               ? 'bg-emerald-500/12 font-semibold text-emerald-100 ring-1 ring-emerald-400/45'
-              : 'bg-emerald-500/20 font-bold text-white ring-1 ring-emerald-500/60'
-            : 'text-slate-200 hover:bg-slate-800/80 hover:text-white'
+              : 'bg-emerald-500/20 font-bold text-[#f3f1ed] ring-1 ring-emerald-500/55'
+            : 'text-[#f3f1ed]/90 hover:bg-[#2e2c28] hover:text-white'
         }`}
       >
         <span className="truncate">{move.san}</span>
@@ -119,54 +123,40 @@ export function MoveList({
   };
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/70">
-      <div className="flex items-center justify-between border-b border-slate-800 px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Lances
-          </h3>
-          <span className="rounded bg-slate-950 px-1.5 py-0.5 font-mono text-[11px] text-slate-400">
-            {currentPly}/{moves.length}
-          </span>
-          {isExploringPv && (
-            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300 ring-1 ring-emerald-500/35">
-              Em continuação
-            </span>
-          )}
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Cabeçalho compacto das 2 colunas + atalho Início */}
+      <div className="flex shrink-0 items-center justify-between border-b border-white/[0.06] bg-[#1a1916]/65 px-2.5 py-1 text-[11px] font-medium text-[#7d7870]">
+        <div className="grid flex-1 grid-cols-[2.25rem_1fr_1fr] items-center">
+          <span className="pl-1">#</span>
+          <span className="px-2.5">Brancas</span>
+          <span className="px-2.5">Pretas</span>
         </div>
 
         <button
           type="button"
           onClick={() => onSelectPly(0)}
-          className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
+          className={`shrink-0 cursor-pointer rounded px-1.5 py-0.5 text-[10px] font-semibold transition ${
             currentPly === 0
-              ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40'
-              : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+              ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/35'
+              : 'text-[#b5b0a6] hover:bg-[#2e2c28] hover:text-[#f3f1ed]'
           }`}
         >
           Início
         </button>
       </div>
 
-      {/* Cabeçalho das 2 colunas */}
-      <div className="grid grid-cols-[2.25rem_1fr_1fr] border-b border-slate-800/80 bg-slate-950/60 px-2.5 py-1.5 text-[11px] font-medium text-slate-500">
-        <span>#</span>
-        <span className="px-2.5">Brancas</span>
-        <span className="px-2.5">Pretas</span>
-      </div>
-
-      {/* Área rolável com auto-scroll contido */}
+      {/* Área rolável ocupando 100% da altura restante no desktop (e max-h-[300px] no mobile) */}
       <div
         ref={containerRef}
-        className="max-h-[260px] flex-1 overflow-y-auto p-1.5 lg:max-h-[300px]"
+        className="max-h-[300px] flex-1 overflow-y-auto p-1.5 lg:max-h-none"
       >
         <div className="space-y-0.5">
           {rows.map((row) => (
             <div
               key={`${row.moveNumber}-${row.white?.ply ?? 'x'}-${row.black?.ply ?? 'x'}`}
-              className="grid grid-cols-[2.25rem_1fr_1fr] items-center gap-1 rounded-lg px-1 py-0.5 odd:bg-slate-950/35"
+              className="grid grid-cols-[2.25rem_1fr_1fr] items-center gap-1 rounded-md px-1 py-0.5 odd:bg-[#1a1916]/45"
             >
-              <span className="pl-1.5 font-mono text-[11px] text-slate-500">
+              <span className="pl-1.5 font-mono text-[11px] tabular-nums text-[#7d7870]">
                 {row.moveNumber}.
               </span>
               {renderMoveCell(row.white)}
@@ -175,6 +165,6 @@ export function MoveList({
           ))}
         </div>
       </div>
-    </section>
+    </div>
   );
 }

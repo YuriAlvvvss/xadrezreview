@@ -32,8 +32,8 @@ export function NavigationControls({
   const isPv = mode === 'pv';
 
   const btnBase = isPv
-    ? 'flex h-10 flex-1 cursor-pointer items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-950/35 text-emerald-100 transition hover:border-emerald-400/60 hover:bg-emerald-900/45 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-emerald-500/35 disabled:hover:bg-emerald-950/35'
-    : 'flex h-10 flex-1 cursor-pointer items-center justify-center rounded-xl border border-slate-800 bg-slate-900/90 text-slate-200 transition hover:border-slate-700 hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-slate-900/90';
+    ? 'flex h-10 lg:h-9 flex-1 cursor-pointer items-center justify-center rounded-lg bg-emerald-950/55 text-emerald-100 ring-1 ring-emerald-500/35 transition hover:bg-emerald-900/60 hover:text-white hover:ring-emerald-400/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-emerald-950/55 disabled:hover:ring-emerald-500/35'
+    : 'flex h-10 lg:h-9 flex-1 cursor-pointer items-center justify-center rounded-lg bg-[#2e2c28] text-[#f3f1ed] ring-1 ring-white/[0.08] transition hover:bg-[#383530] hover:text-white hover:ring-white/[0.15] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-[#2e2c28] disabled:hover:ring-white/[0.08]';
 
   return (
     <div
@@ -90,10 +90,10 @@ export function NavigationControls({
         onClick={onFlip}
         title="Virar tabuleiro (F)"
         aria-label="Virar tabuleiro"
-        className={`flex h-10 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+        className={`flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg ring-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 lg:h-9 lg:w-9 ${
           isPv
-            ? 'border-emerald-500/35 bg-emerald-950/35 text-emerald-200 hover:border-emerald-400/60 hover:bg-emerald-900/45 hover:text-white'
-            : 'border-slate-800 bg-slate-900/90 text-slate-300 hover:border-emerald-500/40 hover:bg-slate-800 hover:text-emerald-300'
+            ? 'bg-emerald-950/55 text-emerald-200 ring-emerald-500/35 hover:bg-emerald-900/60 hover:text-white hover:ring-emerald-400/55'
+            : 'bg-[#2e2c28] text-[#b5b0a6] ring-white/[0.08] hover:bg-[#383530] hover:text-emerald-300 hover:ring-emerald-500/35'
         }`}
       >
         <FlipVertical2 className="h-4 w-4" />

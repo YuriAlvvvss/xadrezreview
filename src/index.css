@@ -60,3 +60,26 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #4d4942;
 }
+
+/* Dinâmica de tamanho do tabuleiro na Tela de Revisão (Desktop >= 1024px) */
+@media (min-width: 1024px) {
+  .review-workspace {
+    --board-size: clamp(280px, min(calc(100dvh - 160px), calc(100vw - 496px)), 760px);
+  }
+}
+
+@media (min-width: 1280px) {
+  .review-workspace {
+    --board-size: clamp(280px, min(calc(100dvh - 160px), calc(100vw - 512px)), 760px);
+  }
+}
+
+/* Barra horizontal ultra-discreta para faixa de chips da PV */
+.pv-strip-scroll {
+  scrollbar-width: none;
+}
+
+.pv-strip-scroll::-webkit-scrollbar {
+  display: none;
+}
+

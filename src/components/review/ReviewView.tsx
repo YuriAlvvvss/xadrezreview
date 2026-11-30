@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { BookOpen, ExternalLink } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BarChart3, BookOpen, ExternalLink, List } from 'lucide-react';
 import type { BoardThemeId } from '../../config/boardThemes';
 import {
   buildPvSteps,
@@ -9,6 +9,7 @@ import {
 import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation';
 import type { GameAnalysis, GameSummary, OpeningInfo } from '../../types/chess';
 import { BoardPanel } from './BoardPanel';
+import { MoveFeedbackCard } from './MoveFeedbackCard';
 import { MoveList } from './MoveList';
 import { NavigationControls } from './NavigationControls';
 import { ReviewSummaryCard } from './ReviewSummaryCard';
@@ -19,16 +20,14 @@ const EvalChart = lazy(() =>
   })),
 );
 
-function EvalChartSkeleton() {
+function EvalChartSkeleton({ height }: { height: number }) {
   return (
-    <section className="rounded-xl border border-white/[0.08] bg-[#21201d] p-3.5">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wider text-[#b5b0a6]">
-          Gráfico de Vantagem
-        </span>
-      </div>
-      <div className="h-[116px] w-full animate-pulse rounded-lg border border-white/[0.06] bg-[#1a1916]" />
-    </section>
+    <div className="shrink-0 border-b border-white/[0.08] px-3 py-2">
+      <div
+        className="w-full animate-pulse rounded-lg bg-[#1a1916] ring-1 ring-white/[0.06]"
+        style={{ height }}
+      />
+    </div>
   );
 }
 
@@ -43,6 +42,8 @@ interface PvExplorationState {
   anchorPly: number;
   stepIndex: number;
 }
+
+type ReviewPanelTab = 'summary' | 'moves';
 
 function getInitialOrientation(game: GameSummary): 'white' | 'black' {
   const searched = game.importedForUsername?.trim().toLowerCase();
@@ -64,6 +65,8 @@ export function ReviewView({
     getInitialOrientation(analysis.game),
   );
   const [pvState, setPvState] = useState<PvExplorationState | null>(null);
+  const [activeTab, setActiveTab] = useState<ReviewPanelTab>('summary');
+  const hasAutoSwitchedTabRef = useRef(false);
 
   // Garante reset limpo do modo de continuação sempre que a análise mudar
   useEffect(() => {
@@ -100,6 +103,18 @@ export function ReviewView({
   const activePvStep =
     clampedPvStepIndex !== null ? pvSteps[clampedPvStepIndex] ?? null : null;
 
+  const handleManualTabChange = useCallback((nextTab: ReviewPanelTab) => {
+    hasAutoSwitchedTabRef.current = true;
+    setActiveTab(nextTab);
+  }, []);
+
+  const triggerFirstNavAutoSwitch = useCallback(() => {
+    if (!hasAutoSwitchedTabRef.current) {
+      hasAutoSwitchedTabRef.current = true;
+      setActiveTab((prev) => (prev === 'summary' ? 'moves' : prev));
+    }
+  }, []);
+
   const handleExitPv = useCallback(() => {
     setPvState(null);
   }, []);
@@ -111,6 +126,14 @@ export function ReviewView({
       setCurrentPly(clamped);
     },
     [totalPlies],
+  );
+
+  const handleChartSelectPly = useCallback(
+    (ply: number) => {
+      triggerFirstNavAutoSwitch();
+      handleSelectPly(ply);
+    },
+    [triggerFirstNavAutoSwitch, handleSelectPly],
   );
 
   const handleStartPv = useCallback(
@@ -177,8 +200,11 @@ export function ReviewView({
       );
       return;
     }
+    if (totalPlies > 0) {
+      triggerFirstNavAutoSwitch();
+    }
     setCurrentPly((prev) => Math.min(totalPlies, prev + 1));
-  }, [isExploringPv, pvSteps.length, totalPlies]);
+  }, [isExploringPv, pvSteps.length, totalPlies, triggerFirstNavAutoSwitch]);
 
   const handleLast = useCallback(() => {
     if (isExploringPv) {
@@ -186,8 +212,11 @@ export function ReviewView({
       setPvState((prev) => (prev ? { ...prev, stepIndex: maxIndex } : null));
       return;
     }
+    if (totalPlies > 0) {
+      triggerFirstNavAutoSwitch();
+    }
     setCurrentPly(totalPlies);
-  }, [isExploringPv, pvSteps.length, totalPlies]);
+  }, [isExploringPv, pvSteps.length, totalPlies, triggerFirstNavAutoSwitch]);
 
   const handleFlip = useCallback(
     () => setOrientation((prev) => (prev === 'white' ? 'black' : 'white')),
@@ -260,14 +289,15 @@ export function ReviewView({
   const navCurrentIndex = isExploringPv ? (clampedPvStepIndex ?? 0) : currentPly;
   const navMaxIndex = isExploringPv ? Math.max(0, pvSteps.length - 1) : totalPlies;
   const navMode = isExploringPv ? 'pv' : 'game';
+  const chartHeight = activeTab === 'summary' ? 88 : 84;
 
   const { game } = analysis;
 
   return (
-    <div className="mx-auto max-w-[1280px] space-y-3 px-3 py-3.5 sm:px-6 sm:py-4">
-      {/* Faixa compacta de abertura/link apenas no mobile (no desktop vive no Header único) */}
+    <div className="review-workspace mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-3 px-3 py-3 sm:px-5 lg:min-h-0 lg:flex-row lg:items-center lg:justify-center lg:gap-5 lg:py-3">
+      {/* Faixa compacta de abertura/link apenas no mobile (< 768px; no desktop vive no Header único) */}
       {(displayedOpening || game.url) && (
-        <div className="flex items-center justify-between gap-2 md:hidden">
+        <div className="mx-auto flex w-full max-w-[540px] items-center justify-between gap-2 md:hidden">
           {displayedOpening ? (
             <div
               className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg bg-[#21201d] px-2.5 py-1.5 text-xs ring-1 ring-white/[0.08]"
@@ -300,87 +330,155 @@ export function ReviewView({
         </div>
       )}
 
-      {/* Grade principal responsiva: Tabuleiro à esquerda + Painel de Revisão à direita */}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_390px] lg:items-start xl:grid-cols-[minmax(0,1fr)_420px]">
-        {/* Coluna do Tabuleiro */}
-        <div className="mx-auto flex w-full max-w-[540px] flex-col gap-3 lg:max-w-[min(100%,calc(100vh-235px),580px)]">
-          <BoardPanel
-            fen={displayedFen}
-            orientation={orientation}
-            boardTheme={boardTheme}
-            currentPly={currentPly}
-            currentMove={currentMove}
-            currentEval={displayedEval}
-            currentWhiteWinPercent={displayedWhiteWinPercent}
-            whitePlayer={game.white}
-            blackPlayer={game.black}
-            whiteAccuracy={analysis.white.accuracy}
-            blackAccuracy={analysis.black.accuracy}
-            whiteHasMoves={whiteHasMoves}
-            blackHasMoves={blackHasMoves}
-            pvSteps={pvSteps}
-            isExploringPv={isExploringPv}
-            pvStepIndex={clampedPvStepIndex}
-            canExplorePv={canExplorePv}
-            onStartPv={handleStartPv}
-            onSelectPvStep={handleSelectPvStep}
-            onExitPv={handleExitPv}
-          />
+      {/* Coluna Esquerda: Tabuleiro protagonista (PlayerBar + EvalBar/Board + PlayerBar) */}
+      <div className="mx-auto flex w-full max-w-[540px] flex-col gap-2.5 lg:mx-0 lg:w-auto lg:max-w-none lg:shrink-0">
+        <BoardPanel
+          fen={displayedFen}
+          orientation={orientation}
+          boardTheme={boardTheme}
+          currentPly={currentPly}
+          currentMove={currentMove}
+          currentEval={displayedEval}
+          currentWhiteWinPercent={displayedWhiteWinPercent}
+          whitePlayer={game.white}
+          blackPlayer={game.black}
+          whiteAccuracy={analysis.white.accuracy}
+          blackAccuracy={analysis.black.accuracy}
+          whiteHasMoves={whiteHasMoves}
+          blackHasMoves={blackHasMoves}
+          pvSteps={pvSteps}
+          isExploringPv={isExploringPv}
+          pvStepIndex={clampedPvStepIndex}
+        />
 
-          {/* Controles imediatamente abaixo do tabuleiro no mobile/tablet */}
-          <div className="lg:hidden">
-            <NavigationControls
-              currentPly={navCurrentIndex}
-              totalPlies={navMaxIndex}
-              mode={navMode}
-              onFirst={handleFirst}
-              onPrev={handlePrev}
-              onNext={handleNext}
-              onLast={handleLast}
-              onFlip={handleFlip}
-            />
-          </div>
+        {/* Controles imediatos abaixo do tabuleiro no mobile/tablet */}
+        <div className="lg:hidden">
+          <NavigationControls
+            currentPly={navCurrentIndex}
+            totalPlies={navMaxIndex}
+            mode={navMode}
+            onFirst={handleFirst}
+            onPrev={handlePrev}
+            onNext={handleNext}
+            onLast={handleLast}
+            onFlip={handleFlip}
+          />
         </div>
+      </div>
 
-        {/* Coluna lateral de análise (Resumo + Gráfico + Lista + Controles no desktop) */}
-        <aside className="flex min-w-0 flex-col gap-3">
-          <ReviewSummaryCard
-            analysis={analysis}
-            isRestoredFromCache={isRestoredFromCache}
-          />
+      {/* Coluna Direita: Painel Lateral Unificado (3 faixas fixas, mesma altura da coluna do tabuleiro no desktop) */}
+      <aside className="mx-auto flex w-full max-w-[540px] min-w-0 flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-[#21201d] shadow-xl shadow-black/35 lg:mx-0 lg:h-[calc(var(--board-size)+88px)] lg:w-[400px] lg:max-w-none lg:shrink-0 xl:w-[416px]">
+        {/* Faixa 1 — Topo fixo: Card de Feedback do Lance + PV integrada */}
+        <MoveFeedbackCard
+          currentMove={currentMove}
+          currentEval={displayedEval}
+          pvSteps={pvSteps}
+          isExploringPv={isExploringPv}
+          pvStepIndex={clampedPvStepIndex}
+          canExplorePv={canExplorePv}
+          onStartPv={handleStartPv}
+          onSelectPvStep={handleSelectPvStep}
+          onExitPv={handleExitPv}
+        />
 
-          <Suspense fallback={<EvalChartSkeleton />}>
+        {/* Faixa 2 — Centro flexível: Abas (Lances | Resumo no mobile; Resumo | Lances no desktop) */}
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div
+            role="tablist"
+            aria-label="Seções da revisão"
+            className="flex h-9 shrink-0 flex-row-reverse border-b border-white/[0.08] bg-[#1a1916]/60 lg:flex-row"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'summary'}
+              onClick={() => handleManualTabChange('summary')}
+              className={`relative flex flex-1 cursor-pointer items-center justify-center gap-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400 ${
+                activeTab === 'summary'
+                  ? 'bg-[#21201d] text-[#f3f1ed]'
+                  : 'text-[#b5b0a6] hover:bg-[#262421]/60 hover:text-[#f3f1ed]'
+              }`}
+            >
+              <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Resumo</span>
+              {activeTab === 'summary' && (
+                <span
+                  className="absolute inset-x-0 bottom-0 h-[2px] bg-emerald-400"
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'moves'}
+              onClick={() => handleManualTabChange('moves')}
+              className={`relative flex flex-1 cursor-pointer items-center justify-center gap-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400 ${
+                activeTab === 'moves'
+                  ? 'bg-[#21201d] text-[#f3f1ed]'
+                  : 'text-[#b5b0a6] hover:bg-[#262421]/60 hover:text-[#f3f1ed]'
+              }`}
+            >
+              <List className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Lances</span>
+              <span className="rounded bg-[#1a1916] px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[#b5b0a6] ring-1 ring-white/[0.06]">
+                {currentPly}/{totalPlies}
+              </span>
+              {activeTab === 'moves' && (
+                <span
+                  className="absolute inset-x-0 bottom-0 h-[2px] bg-emerald-400"
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+          </div>
+
+          {/* Gráfico de vantagem compacto compartilhado no topo de ambas as abas */}
+          <Suspense fallback={<EvalChartSkeleton height={chartHeight} />}>
             <EvalChart
               initialEval={analysis.initialEval}
               initialWhiteWinPercent={analysis.initialWhiteWinPercent}
               moves={analysis.moves}
               currentPly={currentPly}
-              onSelectPly={handleSelectPly}
+              height={chartHeight}
+              onSelectPly={handleChartSelectPly}
             />
           </Suspense>
 
-          <MoveList
-            moves={analysis.moves}
-            currentPly={currentPly}
-            isExploringPv={isExploringPv}
-            onSelectPly={handleSelectPly}
-          />
-
-          {/* Controles ancorados na base do painel no desktop */}
-          <div className="hidden lg:block">
-            <NavigationControls
-              currentPly={navCurrentIndex}
-              totalPlies={navMaxIndex}
-              mode={navMode}
-              onFirst={handleFirst}
-              onPrev={handlePrev}
-              onNext={handleNext}
-              onLast={handleLast}
-              onFlip={handleFlip}
+          {/* Conteúdo interno da aba ativa */}
+          {activeTab === 'summary' ? (
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+              <ReviewSummaryCard
+                analysis={analysis}
+                isRestoredFromCache={isRestoredFromCache}
+                onExploreMoves={() => handleManualTabChange('moves')}
+              />
+            </div>
+          ) : (
+            <MoveList
+              moves={analysis.moves}
+              currentPly={currentPly}
+              isExploringPv={isExploringPv}
+              onSelectPly={handleSelectPly}
             />
-          </div>
-        </aside>
-      </div>
+          )}
+        </div>
+
+        {/* Faixa 3 — Rodapé fixo no desktop: NavigationControls sempre visível em ambas as abas */}
+        <div className="hidden shrink-0 border-t border-white/[0.08] bg-[#1a1916]/75 px-3 py-2 lg:block">
+          <NavigationControls
+            currentPly={navCurrentIndex}
+            totalPlies={navMaxIndex}
+            mode={navMode}
+            onFirst={handleFirst}
+            onPrev={handlePrev}
+            onNext={handleNext}
+            onLast={handleLast}
+            onFlip={handleFlip}
+          />
+        </div>
+      </aside>
     </div>
   );
 }

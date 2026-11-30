@@ -23,6 +23,7 @@ interface EvalChartProps {
   initialWhiteWinPercent: number;
   moves: MoveAnalysis[];
   currentPly: number;
+  height?: number;
   onSelectPly: (ply: number) => void;
 }
 
@@ -52,21 +53,21 @@ function CustomEvalTooltip({ active, payload }: CustomTooltipProps) {
   const isBook = point.classification === 'book';
 
   return (
-    <div className="max-w-[230px] rounded-lg border border-slate-700/90 bg-slate-950/95 px-3 py-2 text-xs shadow-xl">
+    <div className="max-w-[220px] rounded-lg border border-white/[0.12] bg-[#161512]/95 px-2.5 py-1.5 text-xs shadow-xl">
       <div className="flex items-center justify-between gap-3">
-        <span className="font-mono font-bold text-white">{point.moveLabel}</span>
-        <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono font-semibold text-slate-200">
+        <span className="font-mono font-bold text-[#f3f1ed]">{point.moveLabel}</span>
+        <span className="rounded bg-[#262421] px-1.5 py-0.5 font-mono font-semibold tabular-nums text-[#f3f1ed]">
           {point.evalText}
         </span>
       </div>
       {meta && point.classification && (
-        <div className="mt-1.5 flex items-center gap-1.5">
+        <div className="mt-1 flex items-center gap-1.5">
           <ClassificationBadgeIcon kind={point.classification} size="xs" />
           <span className={`font-medium ${meta.textClass}`}>{meta.label}</span>
         </div>
       )}
       {isBook && point.opening && (
-        <p className="mt-1 truncate text-[11px] text-slate-400">
+        <p className="mt-0.5 truncate text-[11px] text-[#b5b0a6]">
           {point.opening.eco ? `${point.opening.eco} • ` : ''}
           {point.opening.name}
         </p>
@@ -80,6 +81,7 @@ export function EvalChart({
   initialWhiteWinPercent,
   moves,
   currentPly,
+  height = 88,
   onSelectPly,
 }: EvalChartProps) {
   const gradientId = useId().replace(/:/g, '');
@@ -153,34 +155,33 @@ export function EvalChart({
   };
 
   return (
-    <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-          Gráfico de Vantagem
-        </h3>
-        <span className="text-[11px] text-slate-500">Clique para saltar ao lance</span>
-      </div>
-
+    <div
+      className="shrink-0 border-b border-white/[0.08] px-3 py-2"
+      title="Clique em qualquer ponto do gráfico para saltar ao lance"
+    >
       {/* Container com altura fixa explícita para o ResponsiveContainer do Recharts v3 */}
-      <div className="h-[116px] w-full cursor-pointer overflow-hidden rounded-xl border border-slate-800/90 bg-[#0b1120]">
+      <div
+        className="w-full cursor-pointer overflow-hidden rounded-lg bg-[#1a1916] ring-1 ring-white/[0.06]"
+        style={{ height }}
+      >
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart
             data={data}
-            margin={{ top: 6, right: 6, left: 6, bottom: 6 }}
+            margin={{ top: 5, right: 4, left: 4, bottom: 5 }}
             onClick={handleChartClick}
           >
             <defs>
               <linearGradient id={fillGradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset={0} stopColor="#f1f5f9" stopOpacity={0.9} />
-                <stop offset={splitOffset} stopColor="#e2e8f0" stopOpacity={0.78} />
-                <stop offset={splitOffset} stopColor="#475569" stopOpacity={0.85} />
-                <stop offset={1} stopColor="#334155" stopOpacity={0.92} />
+                <stop offset={0} stopColor="#f3f1ed" stopOpacity={0.9} />
+                <stop offset={splitOffset} stopColor="#dbd7ce" stopOpacity={0.76} />
+                <stop offset={splitOffset} stopColor="#4c4943" stopOpacity={0.84} />
+                <stop offset={1} stopColor="#2e2c28" stopOpacity={0.92} />
               </linearGradient>
               <linearGradient id={strokeGradientId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset={0} stopColor="#ffffff" stopOpacity={1} />
-                <stop offset={splitOffset} stopColor="#e2e8f0" stopOpacity={1} />
-                <stop offset={splitOffset} stopColor="#94a3b8" stopOpacity={1} />
-                <stop offset={1} stopColor="#64748b" stopOpacity={1} />
+                <stop offset={splitOffset} stopColor="#dbd7ce" stopOpacity={1} />
+                <stop offset={splitOffset} stopColor="#948f86" stopOpacity={1} />
+                <stop offset={1} stopColor="#69655d" stopOpacity={1} />
               </linearGradient>
             </defs>
 
@@ -188,7 +189,7 @@ export function EvalChart({
             <YAxis domain={[-50, 50]} hide />
 
             {/* Linha de equilíbrio (0) */}
-            <ReferenceLine y={0} stroke="#475569" strokeDasharray="3 3" strokeOpacity={0.65} />
+            <ReferenceLine y={0} stroke="#69655d" strokeDasharray="3 3" strokeOpacity={0.6} />
 
             {/* Linha vertical acompanhando o ply ativo */}
             <ReferenceLine
@@ -209,19 +210,19 @@ export function EvalChart({
               dataKey="advantage"
               baseValue={0}
               stroke={`url(#${strokeGradientId})`}
-              strokeWidth={1.75}
+              strokeWidth={1.65}
               fill={`url(#${fillGradientId})`}
               isAnimationActive={false}
               activeDot={{
-                r: 4,
+                r: 3.5,
                 fill: '#10b981',
-                stroke: '#020617',
+                stroke: '#161512',
                 strokeWidth: 2,
               }}
             />
           </AreaChart>
         </ResponsiveContainer>
       </div>
-    </section>
+    </div>
   );
 }
