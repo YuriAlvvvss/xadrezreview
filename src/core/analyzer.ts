@@ -76,8 +76,9 @@ function sanitizeBestMoveUci(raw: string): string {
 }
 
 /**
- * Orquestra parse do PGN, avaliação posição a posição no Stockfish (pulando posições
- * terminais já encerradas), conversão para Win%, classificação dos 6 níveis e Precisão (%).
+ * Orquestra parse do PGN, carregamento da base ECO, avaliação posição a posição no Stockfish
+ * (pulando posições terminais já encerradas), conversão para Win%, classificação dos 7 níveis
+ * (incluindo Livro), normalização da PV em SAN e cálculo da Precisão (%).
  */
 export async function analyzeGame(
   game: GameSummary,

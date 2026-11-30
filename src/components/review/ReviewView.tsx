@@ -385,7 +385,7 @@ export function ReviewView({
         </div>
 
         {/* Coluna lateral de análise (Resumo + Gráfico + Lista + Controles no desktop) */}
-        <aside className="flex flex-col gap-3">
+        <aside className="flex min-w-0 flex-col gap-3">
           <ReviewSummaryCard
             analysis={analysis}
             isRestoredFromCache={isRestoredFromCache}

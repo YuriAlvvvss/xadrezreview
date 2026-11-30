@@ -244,7 +244,7 @@ export function BoardPanel({
           <button
             type="button"
             onClick={onExitPv}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-slate-900/90 px-2.5 py-1 text-[11px] font-semibold text-emerald-100 transition hover:border-emerald-300/70 hover:bg-slate-800 hover:text-white"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-slate-900/90 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-100 transition hover:border-emerald-300/70 hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950 sm:py-1"
           >
             <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
             Voltar à partida
@@ -376,7 +376,7 @@ export function BoardPanel({
                   </span>
                   {currentMove.classification === 'book' && currentMove.opening && (
                     <span
-                      className="max-w-[230px] truncate text-[#d6b28a]/90 sm:max-w-[290px]"
+                      className="min-w-0 max-w-full truncate text-[#d6b28a]/90 sm:max-w-[290px]"
                       title={`${currentMove.opening.eco ? `${currentMove.opening.eco} • ` : ''}${currentMove.opening.name}`}
                     >
                       • {currentMove.opening.eco ? `${currentMove.opening.eco} ` : ''}
@@ -412,7 +412,7 @@ export function BoardPanel({
                     <button
                       type="button"
                       onClick={() => onStartPv()}
-                      className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                      className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950 ${
                         isCriticalMove
                           ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/50 hover:bg-emerald-500/30 hover:text-white'
                           : 'bg-slate-800/90 text-slate-200 ring-1 ring-slate-700 hover:bg-emerald-500/15 hover:text-emerald-200 hover:ring-emerald-500/40'
@@ -447,7 +447,7 @@ export function BoardPanel({
                               : onStartPv(token.index)
                           }
                           aria-pressed={isActiveChip}
-                          className={`cursor-pointer rounded-md px-1.5 py-0.5 font-mono text-[11px] transition ${
+                          className={`cursor-pointer rounded-md px-1.5 py-0.5 font-mono text-[11px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                             isActiveChip
                               ? 'bg-emerald-500/30 font-bold text-white ring-1 ring-emerald-400/80'
                               : isPastChip

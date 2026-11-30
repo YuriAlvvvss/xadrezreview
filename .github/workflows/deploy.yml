@@ -42,6 +42,7 @@ jobs:
           test -f dist/CNAME
           test -f dist/404.html
           test -f dist/favicon.svg
+          test -s dist/data/openings.json
           ls dist/engine/stockfish-*-lite-single.js
           ls dist/engine/stockfish-*-lite-single.wasm
 

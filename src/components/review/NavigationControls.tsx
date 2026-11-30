@@ -32,8 +32,8 @@ export function NavigationControls({
   const isPv = mode === 'pv';
 
   const btnBase = isPv
-    ? 'flex h-10 flex-1 cursor-pointer items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-950/35 text-emerald-100 transition hover:border-emerald-400/60 hover:bg-emerald-900/45 hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-emerald-500/35 disabled:hover:bg-emerald-950/35'
-    : 'flex h-10 flex-1 cursor-pointer items-center justify-center rounded-xl border border-slate-800 bg-slate-900/90 text-slate-200 transition hover:border-slate-700 hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-slate-900/90';
+    ? 'flex h-10 flex-1 cursor-pointer items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-950/35 text-emerald-100 transition hover:border-emerald-400/60 hover:bg-emerald-900/45 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-emerald-500/35 disabled:hover:bg-emerald-950/35'
+    : 'flex h-10 flex-1 cursor-pointer items-center justify-center rounded-xl border border-slate-800 bg-slate-900/90 text-slate-200 transition hover:border-slate-700 hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-slate-900/90';
 
   return (
     <div
@@ -90,7 +90,7 @@ export function NavigationControls({
         onClick={onFlip}
         title="Virar tabuleiro (F)"
         aria-label="Virar tabuleiro"
-        className={`flex h-10 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition ${
+        className={`flex h-10 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
           isPv
             ? 'border-emerald-500/35 bg-emerald-950/35 text-emerald-200 hover:border-emerald-400/60 hover:bg-emerald-900/45 hover:text-white'
             : 'border-slate-800 bg-slate-900/90 text-slate-300 hover:border-emerald-500/40 hover:bg-slate-800 hover:text-emerald-300'
