@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "sync:engine": "node scripts/sync-stockfish.mjs",
+    "update:openings": "node scripts/build-openings.mjs",
     "postinstall": "node scripts/sync-stockfish.mjs",
     "predev": "node scripts/sync-stockfish.mjs",
     "prebuild": "node scripts/sync-stockfish.mjs"

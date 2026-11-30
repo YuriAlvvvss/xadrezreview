@@ -1,4 +1,5 @@
 import { useMemo, type CSSProperties } from 'react';
+import { BookOpen } from 'lucide-react';
 import { Chessboard, type Arrow, type ChessboardOptions } from 'react-chessboard';
 import { CLASSIFICATION_META } from '../../core/classifier';
 import { formatEngineScore } from '../../core/evaluation';
@@ -193,18 +194,31 @@ export function BoardPanel({
       <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2 text-xs">
         {currentMove && moveMeta ? (
           <>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${moveMeta.badgeClass}`}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${moveMeta.badgeClass}`}
               >
-                <span className={`h-1.5 w-1.5 rounded-full ${moveMeta.dotClass}`} />
+                {currentMove.classification === 'book' ? (
+                  <BookOpen className="h-3 w-3 shrink-0" aria-hidden="true" />
+                ) : (
+                  <span className={`h-1.5 w-1.5 rounded-full ${moveMeta.dotClass}`} />
+                )}
                 {moveMeta.label}
               </span>
-              <span className="font-mono text-sm font-bold text-white">
+              <span className="shrink-0 font-mono text-sm font-bold text-white">
                 {currentMove.color === 'w'
                   ? `${currentMove.moveNumber}. ${currentMove.san}`
                   : `${currentMove.moveNumber}... ${currentMove.san}`}
               </span>
+              {currentMove.classification === 'book' && currentMove.opening && (
+                <span
+                  className="max-w-[230px] truncate text-[#d6b28a]/90 sm:max-w-[290px]"
+                  title={`${currentMove.opening.eco ? `${currentMove.opening.eco} • ` : ''}${currentMove.opening.name}`}
+                >
+                  • {currentMove.opening.eco ? `${currentMove.opening.eco} ` : ''}
+                  {currentMove.opening.name}
+                </span>
+              )}
               {moveMeta.showBestMoveArrow && bestMoveLabel && (
                 <span className="text-slate-300">
                   • Melhor era{' '}

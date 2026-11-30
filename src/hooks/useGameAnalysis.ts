@@ -1,29 +1,68 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { analyzeGame, DEFAULT_ANALYSIS_DEPTH } from '../core/analyzer';
+import { CLASSIFICATION_META, CLASSIFICATION_ORDER } from '../core/classifier';
 import { PgnParseError } from '../core/pgnParser';
 import { AnalysisCancelledError, StockfishClient } from '../engine/stockfishClient';
-import type { AnalysisProgress, GameAnalysis, GameSummary } from '../types/chess';
+import type {
+  AnalysisProgress,
+  ClassificationCounts,
+  GameAnalysis,
+  GameSummary,
+} from '../types/chess';
 
-const ANALYSIS_CACHE_KEY = 'xadrezreview:last-analysis:v1';
+const ANALYSIS_CACHE_KEY = 'xadrezreview:last-analysis:v2';
+const LEGACY_ANALYSIS_CACHE_KEYS = ['xadrezreview:last-analysis:v1'];
 
 export type AnalysisStatus = 'idle' | 'analyzing' | 'completed' | 'error';
+
+function isValidClassificationCounts(counts: unknown): counts is ClassificationCounts {
+  if (!counts || typeof counts !== 'object') return false;
+  const record = counts as Record<string, unknown>;
+  return CLASSIFICATION_ORDER.every((key) => {
+    const value = record[key];
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  });
+}
 
 function isValidCachedAnalysis(data: unknown): data is GameAnalysis {
   if (!data || typeof data !== 'object') return false;
   const candidate = data as Partial<GameAnalysis>;
-  return (
-    Boolean(candidate.game?.id) &&
-    typeof candidate.initialFen === 'string' &&
-    Array.isArray(candidate.moves) &&
-    candidate.moves.length > 0 &&
-    typeof candidate.white?.accuracy === 'number' &&
-    typeof candidate.black?.accuracy === 'number' &&
-    Boolean(candidate.white?.counts) &&
-    Boolean(candidate.black?.counts)
+
+  if (
+    !candidate.game?.id ||
+    typeof candidate.initialFen !== 'string' ||
+    !Array.isArray(candidate.moves) ||
+    candidate.moves.length === 0 ||
+    typeof candidate.white?.accuracy !== 'number' ||
+    typeof candidate.black?.accuracy !== 'number' ||
+    !isValidClassificationCounts(candidate.white?.counts) ||
+    !isValidClassificationCounts(candidate.black?.counts)
+  ) {
+    return false;
+  }
+
+  return candidate.moves.every(
+    (move) =>
+      Boolean(move) &&
+      typeof move.classification === 'string' &&
+      move.classification in CLASSIFICATION_META &&
+      Array.isArray(move.pvUci),
   );
 }
 
+function clearLegacyCacheKeys(): void {
+  try {
+    for (const legacyKey of LEGACY_ANALYSIS_CACHE_KEYS) {
+      window.localStorage.removeItem(legacyKey);
+    }
+  } catch {
+    // Ignora caso localStorage esteja bloqueado
+  }
+}
+
 function readCachedAnalysis(): GameAnalysis | null {
+  clearLegacyCacheKeys();
+
   try {
     const raw = window.localStorage.getItem(ANALYSIS_CACHE_KEY);
     if (!raw) return null;

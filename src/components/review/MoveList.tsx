@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { BookOpen } from 'lucide-react';
 import { CLASSIFICATION_META } from '../../core/classifier';
 import type { MoveAnalysis } from '../../types/chess';
 
@@ -76,13 +77,18 @@ export function MoveList({ moves, currentPly, onSelectPly }: MoveListProps) {
 
     const isActive = move.ply === currentPly;
     const meta = CLASSIFICATION_META[move.classification];
+    const isBook = move.classification === 'book';
+    const openingHint =
+      isBook && move.opening
+        ? ` — ${move.opening.eco ? `${move.opening.eco} • ` : ''}${move.opening.name}`
+        : '';
 
     return (
       <button
         ref={isActive ? activeMoveRef : undefined}
         type="button"
         onClick={() => onSelectPly(move.ply)}
-        title={`${meta.label} (${move.san})`}
+        title={`${meta.label} (${move.san})${openingHint}`}
         className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left font-mono text-xs transition ${
           isActive
             ? 'bg-emerald-500/20 font-bold text-white ring-1 ring-emerald-500/60'
@@ -90,10 +96,17 @@ export function MoveList({ moves, currentPly, onSelectPly }: MoveListProps) {
         }`}
       >
         <span className="truncate">{move.san}</span>
-        <span
-          className={`h-2 w-2 shrink-0 rounded-full ${meta.dotClass}`}
-          aria-label={meta.label}
-        />
+        {isBook ? (
+          <BookOpen
+            className="h-3 w-3 shrink-0 text-[#d6b28a]"
+            aria-label={meta.label}
+          />
+        ) : (
+          <span
+            className={`h-2 w-2 shrink-0 rounded-full ${meta.dotClass}`}
+            aria-label={meta.label}
+          />
+        )}
       </button>
     );
   };

@@ -19,6 +19,7 @@ export interface ClassificationMeta {
 }
 
 export const CLASSIFICATION_ORDER: MoveClassification[] = [
+  'book',
   'best',
   'excellent',
   'good',
@@ -27,7 +28,24 @@ export const CLASSIFICATION_ORDER: MoveClassification[] = [
   'blunder',
 ];
 
+/**
+ * Teto máximo de perda ΔWin% permitido para classificar um lance como Livro.
+ * Acima de 20% (nível Capivara) ou entregando mate forçado, o lance sai do livro
+ * para evitar premiar armadilhas/gafes nomeadas (ex.: Mate do Louco) como teoria.
+ */
+export const BOOK_MAX_WIN_PERCENT_LOSS = 20;
+
 export const CLASSIFICATION_META: Record<MoveClassification, ClassificationMeta> = {
+  book: {
+    key: 'book',
+    label: 'Livro',
+    shortLabel: 'Livro',
+    color: '#a67c52',
+    textClass: 'text-[#d6b28a]',
+    badgeClass: 'bg-[#a67c52]/20 text-[#e4c39c] ring-1 ring-[#b88b5e]/45',
+    dotClass: 'bg-[#b88b5e]',
+    showBestMoveArrow: false,
+  },
   best: {
     key: 'best',
     label: 'Melhor',
@@ -97,6 +115,7 @@ export interface ClassifyMoveInput {
   evalAfter: EngineScore;
   moverColor: PieceColor;
   winPercentLoss: number;
+  isBookCandidate?: boolean;
 }
 
 export interface ClassifyMoveOutput {
@@ -105,8 +124,8 @@ export interface ClassifyMoveOutput {
 }
 
 /**
- * Classifica um lance nos 6 níveis em PT-BR com base em ΔWin%, igualdade ao melhor lance
- * e proteção contra atraso de mate forçado e ruído de horizonte.
+ * Classifica um lance nos 7 níveis em PT-BR (incluindo Livro) com base na base ECO,
+ * em ΔWin%, igualdade ao melhor lance e proteção contra atraso de mate forçado e ruído de horizonte.
  */
 export function classifyMove(input: ClassifyMoveInput): ClassifyMoveOutput {
   const { playedUci, bestMoveUci, evalBefore, evalAfter, moverColor } = input;
@@ -115,6 +134,19 @@ export function classifyMove(input: ClassifyMoveInput): ClassifyMoveOutput {
   // 1. Lance que aplica xeque-mate imediato é sempre Melhor
   if (evalAfter.type === 'checkmate' && evalAfter.winner === moverColor) {
     return { classification: 'best', effectiveWinPercentLoss: 0 };
+  }
+
+  // 2. Lance teórico no livro de aberturas (com guarda contra entregar mate forçado ou Capivara)
+  const opponentHasForcedMate =
+    evalAfter.type === 'mate' &&
+    (moverColor === 'w' ? evalAfter.value < 0 : evalAfter.value > 0);
+
+  if (
+    input.isBookCandidate &&
+    !opponentHasForcedMate &&
+    rawLoss <= BOOK_MAX_WIN_PERCENT_LOSS
+  ) {
+    return { classification: 'book', effectiveWinPercentLoss: 0 };
   }
 
   const isExactBestMove =
@@ -165,6 +197,7 @@ export function classifyMove(input: ClassifyMoveInput): ClassifyMoveOutput {
 
 export function createEmptyClassificationCounts(): ClassificationCounts {
   return {
+    book: 0,
     best: 0,
     excellent: 0,
     good: 0,

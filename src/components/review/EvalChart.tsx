@@ -1,4 +1,5 @@
 import { useId, useMemo, type ComponentProps } from 'react';
+import { BookOpen } from 'lucide-react';
 import {
   Area,
   AreaChart,
@@ -10,7 +11,12 @@ import {
 } from 'recharts';
 import { CLASSIFICATION_META } from '../../core/classifier';
 import { clamp, formatEngineScore } from '../../core/evaluation';
-import type { EngineScore, MoveAnalysis, MoveClassification } from '../../types/chess';
+import type {
+  EngineScore,
+  MoveAnalysis,
+  MoveClassification,
+  OpeningInfo,
+} from '../../types/chess';
 
 interface EvalChartProps {
   initialEval: EngineScore;
@@ -26,6 +32,7 @@ interface ChartPoint {
   evalText: string;
   moveLabel: string;
   classification: MoveClassification | null;
+  opening?: OpeningInfo;
 }
 
 type AreaChartClickHandler = NonNullable<ComponentProps<typeof AreaChart>['onClick']>;
@@ -42,9 +49,10 @@ function CustomEvalTooltip({ active, payload }: CustomTooltipProps) {
   if (!point) return null;
 
   const meta = point.classification ? CLASSIFICATION_META[point.classification] : null;
+  const isBook = point.classification === 'book';
 
   return (
-    <div className="rounded-lg border border-slate-700/90 bg-slate-950/95 px-3 py-2 text-xs shadow-xl">
+    <div className="max-w-[230px] rounded-lg border border-slate-700/90 bg-slate-950/95 px-3 py-2 text-xs shadow-xl">
       <div className="flex items-center justify-between gap-3">
         <span className="font-mono font-bold text-white">{point.moveLabel}</span>
         <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono font-semibold text-slate-200">
@@ -53,9 +61,19 @@ function CustomEvalTooltip({ active, payload }: CustomTooltipProps) {
       </div>
       {meta && (
         <div className="mt-1.5 flex items-center gap-1.5">
-          <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
+          {isBook ? (
+            <BookOpen className="h-3 w-3 shrink-0 text-[#d6b28a]" aria-hidden="true" />
+          ) : (
+            <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
+          )}
           <span className={`font-medium ${meta.textClass}`}>{meta.label}</span>
         </div>
+      )}
+      {isBook && point.opening && (
+        <p className="mt-1 truncate text-[11px] text-slate-400">
+          {point.opening.eco ? `${point.opening.eco} • ` : ''}
+          {point.opening.name}
+        </p>
       )}
     </div>
   );
@@ -95,6 +113,7 @@ export function EvalChart({
         evalText: formatEngineScore(move.evalAfter),
         moveLabel,
         classification: move.classification,
+        opening: move.classification === 'book' ? move.opening : undefined,
       });
     }
 

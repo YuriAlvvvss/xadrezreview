@@ -1,4 +1,4 @@
-import { Cpu, Database } from 'lucide-react';
+import { BookOpen, Cpu, Database } from 'lucide-react';
 import { CLASSIFICATION_META, CLASSIFICATION_ORDER } from '../../core/classifier';
 import type { GameAnalysis } from '../../types/chess';
 
@@ -68,7 +68,7 @@ export function ReviewSummaryCard({
         </div>
       </div>
 
-      {/* Contagem das 6 classificações */}
+      {/* Contagem das 7 classificações */}
       <div className="mt-3 overflow-hidden rounded-xl border border-slate-800/90 bg-slate-950/55">
         <div className="divide-y divide-slate-800/60">
           {CLASSIFICATION_ORDER.map((key) => {
@@ -89,7 +89,11 @@ export function ReviewSummaryCard({
                 </span>
 
                 <span className="flex items-center justify-center gap-1.5">
-                  <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
+                  {key === 'book' ? (
+                    <BookOpen className="h-3 w-3 shrink-0 text-[#d6b28a]" aria-hidden="true" />
+                  ) : (
+                    <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
+                  )}
                   <span className={`font-medium ${meta.textClass}`}>{meta.label}</span>
                 </span>
 

@@ -9,10 +9,13 @@ import type {
   GameAnalysis,
   GameSummary,
   MoveAnalysis,
+  OpeningInfo,
 } from '../types/chess';
 import { computeMoveAccuracy, computePlayerAccuracy } from './accuracy';
 import { classifyMove, countClassifications } from './classifier';
 import { computeWinPercentLoss, scoreToWhiteWinPercent } from './evaluation';
+import { loadOpeningBook, toPositionKey, type OpeningBook } from './openingBook';
+import { translateOpeningName } from './openingTranslator';
 import { parsePgn, uciToSan } from './pgnParser';
 
 export const DEFAULT_ANALYSIS_DEPTH = 13;
@@ -30,6 +33,7 @@ export interface PositionEvaluator {
 export interface AnalyzeGameOptions {
   depth?: number;
   evaluator?: PositionEvaluator;
+  openingBook?: OpeningBook;
   signal?: AbortSignal;
   onProgress?: (progress: AnalysisProgress) => void;
 }
@@ -99,6 +103,11 @@ export async function analyzeGame(
   const evaluator: PositionEvaluator = options.evaluator ?? new StockfishClient();
 
   try {
+    // Carrega base ECO em paralelo com a inicialização da engine (sem atrasar a análise)
+    const openingBookPromise = options.openingBook
+      ? Promise.resolve(options.openingBook)
+      : loadOpeningBook();
+
     await evaluator.prepareNewGame(signal);
 
     // N + 1 posições únicas: índice 0 = initialFen, índice k = após o ply k
@@ -142,9 +151,15 @@ export async function analyzeGame(
       totalPlies,
     });
 
+    const openingBook = await openingBookPromise;
+
     const initialEval = positionEvals[0].score;
     const initialWhiteWinPercent = scoreToWhiteWinPercent(initialEval);
     const allWhiteWinPercents: number[] = [initialWhiteWinPercent];
+
+    // Prefixo contíguo de livro a partir do ply 1 (desabilitado para FEN inicial customizada)
+    let inBook = !parsed.isCustomInitialFen && openingBook.size > 0;
+    let lastOpening: OpeningInfo | undefined;
 
     const moves: MoveAnalysis[] = parsed.moves.map((move, index) => {
       const beforeEvalPos = positionEvals[index];
@@ -168,6 +183,14 @@ export async function analyzeGame(
       const bestMoveTo = bestMoveUci.length >= 4 ? bestMoveUci.slice(2, 4) : '';
       const bestMoveSan = bestMoveUci ? uciToSan(move.fenBefore, bestMoveUci) : undefined;
 
+      const positionKey = inBook ? toPositionKey(move.fenAfter) : '';
+      const matchedOpening = inBook ? openingBook.lookupOpening(positionKey) : undefined;
+      const isBookCandidate = inBook && openingBook.isBookPosition(positionKey);
+
+      if (!isBookCandidate) {
+        inBook = false;
+      }
+
       const { classification, effectiveWinPercentLoss } = classifyMove({
         playedUci: move.uci,
         bestMoveUci,
@@ -175,7 +198,15 @@ export async function analyzeGame(
         evalAfter,
         moverColor: move.color,
         winPercentLoss: rawLoss,
+        isBookCandidate,
       });
+
+      const isBook = classification === 'book';
+      if (!isBook) {
+        inBook = false;
+      } else if (matchedOpening) {
+        lastOpening = matchedOpening;
+      }
 
       const moveAccuracy = computeMoveAccuracy(effectiveWinPercentLoss);
 
@@ -203,8 +234,19 @@ export async function analyzeGame(
         bestMoveTo,
         pvUci: beforeEvalPos.pvUci,
         depth: beforeEvalPos.depth || depth,
+        isBook,
+        opening: lastOpening,
       };
     });
+
+    const fallbackOpening: OpeningInfo | undefined = game.openingName
+      ? {
+          eco: game.eco ?? '',
+          name: translateOpeningName(game.openingName),
+        }
+      : undefined;
+
+    const gameOpening = lastOpening ?? fallbackOpening;
 
     const whiteAccuracy = computePlayerAccuracy(moves, 'w', allWhiteWinPercents);
     const blackAccuracy = computePlayerAccuracy(moves, 'b', allWhiteWinPercents);
@@ -223,6 +265,7 @@ export async function analyzeGame(
         accuracy: blackAccuracy,
         counts: countClassifications(moves, 'b'),
       },
+      opening: gameOpening,
       depth,
       analyzedAt: new Date().toISOString(),
       engineName: evaluator.getEngineName() ?? 'Stockfish 19 Lite WASM',

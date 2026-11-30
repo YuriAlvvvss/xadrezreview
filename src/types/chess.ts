@@ -9,13 +9,14 @@ export type GameResult = '1-0' | '0-1' | '1/2-1/2' | '*';
 export type TimeClass = 'bullet' | 'blitz' | 'rapid' | 'classical' | 'daily' | 'unknown';
 
 export type MoveClassification =
+  | 'book'       // Livro
   | 'best'       // Melhor
   | 'excellent'  // Excelente
   | 'good'       // Bom
   | 'inaccuracy' // Imprecisão
   | 'mistake'    // Erro
   | 'blunder';   // Capivara
-  // Fases futuras: | 'book' (Fase 2) | 'brilliant' (Fase 3)
+  // Fase futura: | 'brilliant' (Fase 3)
 
 /**
  * Avaliação da engine sempre normalizada na perspectiva absoluta das Brancas:
@@ -82,10 +83,11 @@ export interface MoveAnalysis {
   bestMoveSan?: string;            // Conversão legível (ex.: "Bxf7+", "e8=Q+")
   bestMoveFrom: string;            // Origem da seta no tabuleiro
   bestMoveTo: string;              // Destino da seta no tabuleiro
-  pvUci: string[];                 // Linha principal (base para continuações na Fase 2)
+  pvUci: string[];                 // Linha principal UCI
+  pvSan?: string[];                // Linha principal em SAN a partir de fenBefore (Fase 2)
   depth: number;
 
-  // Campos opcionais preparados para Fases 2 e 3:
+  // Campos da Fase 2 e preparação para Fase 3:
   isBook?: boolean;                // Fase 2
   opening?: OpeningInfo;           // Fase 2
   isBrilliant?: boolean;           // Fase 3
@@ -108,6 +110,7 @@ export interface GameAnalysis {
   moves: MoveAnalysis[];
   white: PlayerAnalysisSummary;
   black: PlayerAnalysisSummary;
+  opening?: OpeningInfo;           // Abertura mais específica identificada na partida
   depth: number;
   analyzedAt: string;
   engineName?: string;
