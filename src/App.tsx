@@ -9,6 +9,7 @@ import { parsePgnToGameSummary, PgnParseError } from './core/pgnParser';
 import { useGameAnalysis } from './hooks/useGameAnalysis';
 import { useUserPreferences } from './hooks/useUserPreferences';
 import type { GameSummary, OpeningInfo } from './types/chess';
+import { playChessSound } from './utils/chessSounds';
 
 const ReviewView = lazy(() =>
   import('./components/review/ReviewView').then((module) => ({
@@ -47,10 +48,21 @@ export function App() {
   const {
     boardTheme,
     setBoardTheme,
+    soundEnabled,
+    setSoundEnabled,
     recentUsernames,
     addRecentUsername,
     removeRecentUsername,
   } = useUserPreferences();
+
+  const handleToggleSound = useCallback(() => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    // Feedback imediato (e desbloqueio do AudioContext no gesto do usuário)
+    if (next) {
+      playChessSound('move');
+    }
+  }, [soundEnabled, setSoundEnabled]);
 
   const [parseError, setParseError] = useState<string | null>(null);
   const [openingOverride, setOpeningOverride] = useState<ActiveOpeningOverride | null>(null);
@@ -141,6 +153,8 @@ export function App() {
         reviewMeta={reviewHeaderMeta}
         boardTheme={boardTheme}
         onSelectBoardTheme={setBoardTheme}
+        soundEnabled={soundEnabled}
+        onToggleSound={handleToggleSound}
       />
 
       <main className={isCompleted ? 'flex-1 lg:flex lg:min-h-0 lg:flex-col' : 'flex-1'}>
@@ -173,6 +187,7 @@ export function App() {
               analysis={analysis}
               isRestoredFromCache={isRestoredFromCache}
               boardTheme={boardTheme}
+              soundEnabled={soundEnabled}
               onOpeningChange={handleOpeningChange}
             />
           </Suspense>

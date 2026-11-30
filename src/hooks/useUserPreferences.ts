@@ -8,6 +8,7 @@ import type { ImportPlatform } from '../services/gameImportService';
 
 const BOARD_THEME_KEY = 'xadrezreview:board-theme:v1';
 const RECENT_USERNAMES_KEY = 'xadrezreview:recent-usernames:v1';
+const SOUND_ENABLED_KEY = 'xadrezreview:sound-enabled:v1';
 const MAX_RECENT_USERNAMES = 3;
 
 export type RecentUsernamesMap = Record<ImportPlatform, string[]>;
@@ -53,6 +54,22 @@ function writeBoardTheme(theme: BoardThemeId): void {
   }
 }
 
+function readSoundEnabled(): boolean {
+  try {
+    return window.localStorage.getItem(SOUND_ENABLED_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+function writeSoundEnabled(enabled: boolean): void {
+  try {
+    window.localStorage.setItem(SOUND_ENABLED_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // Ignora se localStorage estiver indisponível ou cheio
+  }
+}
+
 function readRecentUsernames(): RecentUsernamesMap {
   try {
     const raw = window.localStorage.getItem(RECENT_USERNAMES_KEY);
@@ -80,6 +97,8 @@ function writeRecentUsernames(map: RecentUsernamesMap): void {
 export interface UseUserPreferencesResult {
   boardTheme: BoardThemeId;
   setBoardTheme: (theme: BoardThemeId) => void;
+  soundEnabled: boolean;
+  setSoundEnabled: (enabled: boolean) => void;
   recentUsernames: RecentUsernamesMap;
   addRecentUsername: (platform: ImportPlatform, username: string) => void;
   removeRecentUsername: (platform: ImportPlatform, username: string) => void;
@@ -91,9 +110,16 @@ export function useUserPreferences(): UseUserPreferencesResult {
     readRecentUsernames(),
   );
 
+  const [soundEnabled, setSoundEnabledState] = useState<boolean>(() => readSoundEnabled());
+
   const setBoardTheme = useCallback((nextTheme: BoardThemeId) => {
     setBoardThemeState(nextTheme);
     writeBoardTheme(nextTheme);
+  }, []);
+
+  const setSoundEnabled = useCallback((enabled: boolean) => {
+    setSoundEnabledState(enabled);
+    writeSoundEnabled(enabled);
   }, []);
 
   const addRecentUsername = useCallback((platform: ImportPlatform, username: string) => {
@@ -132,6 +158,8 @@ export function useUserPreferences(): UseUserPreferencesResult {
   return {
     boardTheme,
     setBoardTheme,
+    soundEnabled,
+    setSoundEnabled,
     recentUsernames,
     addRecentUsername,
     removeRecentUsername,

@@ -8,6 +8,8 @@ import {
   Crown,
   ExternalLink,
   Palette,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   BOARD_THEME_ORDER,
@@ -28,6 +30,8 @@ interface HeaderProps {
   reviewMeta?: ReviewHeaderMeta;
   boardTheme: BoardThemeId;
   onSelectBoardTheme: (theme: BoardThemeId) => void;
+  soundEnabled: boolean;
+  onToggleSound: () => void;
 }
 
 function BoardThemeSwatch({
@@ -59,6 +63,8 @@ export function Header({
   reviewMeta,
   boardTheme,
   onSelectBoardTheme,
+  soundEnabled,
+  onToggleSound,
 }: HeaderProps) {
   const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
   const themeMenuRef = useRef<HTMLDivElement | null>(null);
@@ -185,7 +191,7 @@ export function Header({
         )}
 
         {/* Direita: Controles rápidos */}
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {!isReview && (
             <div className="hidden items-center gap-1.5 rounded-md bg-[#21201d] px-2.5 py-1 text-[11px] text-[#b5b0a6] ring-1 ring-white/[0.08] sm:flex">
               <Cpu className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
@@ -263,14 +269,42 @@ export function Header({
             </div>
           )}
 
+          {/* Toggle de som (modo revisão) */}
+          {isReview && (
+            <button
+              type="button"
+              onClick={onToggleSound}
+              aria-pressed={soundEnabled}
+              aria-label={soundEnabled ? 'Silenciar sons dos lances' : 'Ativar sons dos lances'}
+              title={
+                soundEnabled
+                  ? 'Som ativado — clique para silenciar'
+                  : 'Som desativado — clique para ativar'
+              }
+              className={`inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg ring-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
+                soundEnabled
+                  ? 'bg-[#21201d] text-emerald-300 ring-white/[0.08] hover:bg-[#2e2c28] hover:text-emerald-200'
+                  : 'bg-[#21201d] text-[#7d7870] ring-white/[0.08] hover:bg-[#2e2c28] hover:text-[#f3f1ed]'
+              }`}
+            >
+              {soundEnabled ? (
+                <Volume2 className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <VolumeX className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          )}
+
           {showBackAction && onBack && (
             <button
               type="button"
               onClick={onBack}
+              aria-label="Nova partida"
+              title="Nova partida"
               className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[#2e2c28] px-2.5 text-xs font-medium text-[#f3f1ed] ring-1 ring-white/[0.1] transition hover:bg-[#383530] hover:ring-white/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Nova partida</span>
+              <span className="hidden min-[420px]:inline">Nova partida</span>
             </button>
           )}
         </div>

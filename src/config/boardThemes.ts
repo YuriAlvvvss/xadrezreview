@@ -45,13 +45,15 @@ export const BOARD_THEMES: Record<BoardThemeId, BoardTheme> = {
     pvHighlightFrom: 'rgba(14, 165, 233, 0.30)',
     pvHighlightTo: 'rgba(6, 182, 212, 0.48)',
     classificationHighlightOverrides: {
+      // Menta/lima claros: legíveis sobre #769656 e #eeeed2 e distintos do amarelo
+      // âmbar de Imprecisão (#facc15) para não confundir lances bons com imprecisos.
       best: {
-        from: 'rgba(246, 246, 105, 0.42)',
-        to: 'rgba(246, 246, 105, 0.64)',
+        from: 'rgba(110, 231, 183, 0.46)',
+        to: 'rgba(110, 231, 183, 0.66)',
       },
       excellent: {
-        from: 'rgba(246, 246, 105, 0.36)',
-        to: 'rgba(246, 246, 105, 0.56)',
+        from: 'rgba(163, 230, 53, 0.40)',
+        to: 'rgba(163, 230, 53, 0.60)',
       },
     },
   },

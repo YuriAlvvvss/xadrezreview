@@ -8,6 +8,7 @@ import {
 } from '../../core/pvLine';
 import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation';
 import type { GameAnalysis, GameSummary, OpeningInfo } from '../../types/chess';
+import { getMoveSoundKind, playChessSound, type ChessSoundKind } from '../../utils/chessSounds';
 import { BoardPanel } from './BoardPanel';
 import { MoveFeedbackCard } from './MoveFeedbackCard';
 import { MoveList } from './MoveList';
@@ -35,6 +36,7 @@ interface ReviewViewProps {
   analysis: GameAnalysis;
   isRestoredFromCache: boolean;
   boardTheme: BoardThemeId;
+  soundEnabled: boolean;
   onOpeningChange?: (opening?: OpeningInfo) => void;
 }
 
@@ -58,6 +60,7 @@ export function ReviewView({
   analysis,
   isRestoredFromCache,
   boardTheme,
+  soundEnabled,
   onOpeningChange,
 }: ReviewViewProps) {
   const [currentPly, setCurrentPly] = useState(0);
@@ -277,6 +280,46 @@ export function ReviewView({
   useEffect(() => {
     onOpeningChange?.(displayedOpening);
   }, [displayedOpening, onOpeningChange]);
+
+  // ── Sons táteis: disparados apenas em transições reais de posição ──────────────
+  const soundEnabledRef = useRef(soundEnabled);
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
+
+  const prevNavRef = useRef<{ ply: number; pvIndex: number | null } | null>(null);
+
+  useEffect(() => {
+    const prev = prevNavRef.current;
+    const next = { ply: currentPly, pvIndex: clampedPvStepIndex };
+    prevNavRef.current = next;
+
+    // Mount inicial / nova partida (ReviewView remonta por `key`): silêncio
+    if (!prev) return;
+    // Virar tabuleiro, trocar abas ou re-render sem mudança de posição: silêncio
+    if (prev.ply === next.ply && prev.pvIndex === next.pvIndex) return;
+    if (!soundEnabledRef.current) return;
+
+    let kind: ChessSoundKind = 'move';
+
+    if (next.pvIndex !== null) {
+      // Dentro da melhor linha (PV): avanço = entrar na PV ou passo maior; recuo = timbre neutro
+      const isForward =
+        prev.ply !== next.ply || prev.pvIndex === null || next.pvIndex > prev.pvIndex;
+      const step = pvSteps[next.pvIndex];
+      if (isForward && step) {
+        kind = getMoveSoundKind(step.san);
+      }
+    } else if (prev.pvIndex === null || prev.ply !== next.ply) {
+      // Partida principal: som completo apenas ao avançar/saltar para frente
+      if (next.ply > prev.ply && currentMove) {
+        kind = getMoveSoundKind(currentMove.san, currentMove.classification);
+      }
+    }
+    // Saída da PV no mesmo lance (Esc / Voltar): timbre neutro `move`
+
+    playChessSound(kind);
+  }, [currentPly, clampedPvStepIndex, pvSteps, currentMove]);
 
   const { whiteHasMoves, blackHasMoves } = useMemo(
     () => ({
