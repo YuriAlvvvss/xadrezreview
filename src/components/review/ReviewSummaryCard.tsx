@@ -1,6 +1,7 @@
-import { BookOpen, Cpu, Database } from 'lucide-react';
+import { Cpu, Database } from 'lucide-react';
 import { CLASSIFICATION_META, CLASSIFICATION_ORDER } from '../../core/classifier';
 import type { GameAnalysis } from '../../types/chess';
+import { ClassificationBadgeIcon } from './ClassificationBadgeIcon';
 
 interface ReviewSummaryCardProps {
   analysis: GameAnalysis;
@@ -89,11 +90,7 @@ export function ReviewSummaryCard({
                 </span>
 
                 <span className="flex items-center justify-center gap-1.5">
-                  {key === 'book' ? (
-                    <BookOpen className="h-3 w-3 shrink-0 text-[#d6b28a]" aria-hidden="true" />
-                  ) : (
-                    <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
-                  )}
+                  <ClassificationBadgeIcon kind={key} size="sm" />
                   <span className={`font-medium ${meta.textClass}`}>{meta.label}</span>
                 </span>
 

@@ -1,10 +1,11 @@
 import { useMemo, type CSSProperties } from 'react';
-import { BookOpen } from 'lucide-react';
 import { Chessboard, type Arrow, type ChessboardOptions } from 'react-chessboard';
 import { CLASSIFICATION_META } from '../../core/classifier';
 import { formatEngineScore } from '../../core/evaluation';
 import type { EngineScore, MoveAnalysis, PlayerInfo } from '../../types/chess';
+import { ClassificationBadgeIcon } from './ClassificationBadgeIcon';
 import { EvalBar } from './EvalBar';
+import { SquareBadgeOverlay } from './SquareBadgeOverlay';
 
 interface BoardPanelProps {
   fen: string;
@@ -176,8 +177,19 @@ export function BoardPanel({
           orientation={orientation}
         />
 
-        <div className="aspect-square min-w-0 flex-1 overflow-hidden rounded-[10px] ring-1 ring-slate-700/80">
-          <Chessboard options={boardOptions} />
+        <div className="relative aspect-square min-w-0 flex-1">
+          <div className="h-full w-full overflow-hidden rounded-[10px] ring-1 ring-slate-700/80">
+            <Chessboard options={boardOptions} />
+          </div>
+
+          {currentPly > 0 && currentMove && moveMeta && (
+            <SquareBadgeOverlay
+              square={currentMove.to}
+              kind={currentMove.classification}
+              orientation={orientation}
+              label={moveMeta.label}
+            />
+          )}
         </div>
       </div>
 
@@ -196,13 +208,9 @@ export function BoardPanel({
           <>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <span
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${moveMeta.badgeClass}`}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full py-0.5 pl-1 pr-2.5 text-[11px] font-semibold ${moveMeta.badgeClass}`}
               >
-                {currentMove.classification === 'book' ? (
-                  <BookOpen className="h-3 w-3 shrink-0" aria-hidden="true" />
-                ) : (
-                  <span className={`h-1.5 w-1.5 rounded-full ${moveMeta.dotClass}`} />
-                )}
+                <ClassificationBadgeIcon kind={currentMove.classification} size="xs" />
                 {moveMeta.label}
               </span>
               <span className="shrink-0 font-mono text-sm font-bold text-white">

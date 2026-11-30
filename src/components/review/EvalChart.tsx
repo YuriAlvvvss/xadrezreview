@@ -1,5 +1,4 @@
 import { useId, useMemo, type ComponentProps } from 'react';
-import { BookOpen } from 'lucide-react';
 import {
   Area,
   AreaChart,
@@ -17,6 +16,7 @@ import type {
   MoveClassification,
   OpeningInfo,
 } from '../../types/chess';
+import { ClassificationBadgeIcon } from './ClassificationBadgeIcon';
 
 interface EvalChartProps {
   initialEval: EngineScore;
@@ -59,13 +59,9 @@ function CustomEvalTooltip({ active, payload }: CustomTooltipProps) {
           {point.evalText}
         </span>
       </div>
-      {meta && (
+      {meta && point.classification && (
         <div className="mt-1.5 flex items-center gap-1.5">
-          {isBook ? (
-            <BookOpen className="h-3 w-3 shrink-0 text-[#d6b28a]" aria-hidden="true" />
-          ) : (
-            <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
-          )}
+          <ClassificationBadgeIcon kind={point.classification} size="xs" />
           <span className={`font-medium ${meta.textClass}`}>{meta.label}</span>
         </div>
       )}

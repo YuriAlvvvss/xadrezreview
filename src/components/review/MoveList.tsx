@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { BookOpen } from 'lucide-react';
 import { CLASSIFICATION_META } from '../../core/classifier';
 import type { MoveAnalysis } from '../../types/chess';
+import { ClassificationBadgeIcon } from './ClassificationBadgeIcon';
 
 interface MoveListProps {
   moves: MoveAnalysis[];
@@ -96,17 +96,12 @@ export function MoveList({ moves, currentPly, onSelectPly }: MoveListProps) {
         }`}
       >
         <span className="truncate">{move.san}</span>
-        {isBook ? (
-          <BookOpen
-            className="h-3 w-3 shrink-0 text-[#d6b28a]"
-            aria-label={meta.label}
-          />
-        ) : (
-          <span
-            className={`h-2 w-2 shrink-0 rounded-full ${meta.dotClass}`}
-            aria-label={meta.label}
-          />
-        )}
+        <ClassificationBadgeIcon
+          kind={move.classification}
+          size="xs"
+          label={meta.label}
+          decorative={false}
+        />
       </button>
     );
   };
