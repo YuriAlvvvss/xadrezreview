@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BookOpen, ExternalLink, Keyboard } from 'lucide-react';
+import { BookOpen, ExternalLink } from 'lucide-react';
+import type { BoardThemeId } from '../../config/boardThemes';
 import {
   buildPvSteps,
   projectPvStepEvaluation,
@@ -20,13 +21,13 @@ const EvalChart = lazy(() =>
 
 function EvalChartSkeleton() {
   return (
-    <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5">
+    <section className="rounded-xl border border-white/[0.08] bg-[#21201d] p-3.5">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+        <span className="text-xs font-semibold uppercase tracking-wider text-[#b5b0a6]">
           Gráfico de Vantagem
         </span>
       </div>
-      <div className="h-[116px] w-full animate-pulse rounded-xl border border-slate-800/90 bg-[#0b1120]" />
+      <div className="h-[116px] w-full animate-pulse rounded-lg border border-white/[0.06] bg-[#1a1916]" />
     </section>
   );
 }
@@ -34,7 +35,8 @@ function EvalChartSkeleton() {
 interface ReviewViewProps {
   analysis: GameAnalysis;
   isRestoredFromCache: boolean;
-  onNewAnalysis: () => void;
+  boardTheme: BoardThemeId;
+  onOpeningChange?: (opening?: OpeningInfo) => void;
 }
 
 interface PvExplorationState {
@@ -54,7 +56,8 @@ function getInitialOrientation(game: GameSummary): 'white' | 'black' {
 export function ReviewView({
   analysis,
   isRestoredFromCache,
-  onNewAnalysis,
+  boardTheme,
+  onOpeningChange,
 }: ReviewViewProps) {
   const [currentPly, setCurrentPly] = useState(0);
   const [orientation, setOrientation] = useState<'white' | 'black'>(() =>
@@ -242,6 +245,10 @@ export function ReviewView({
     return analysis.opening;
   }, [currentMove, analysis.opening]);
 
+  useEffect(() => {
+    onOpeningChange?.(displayedOpening);
+  }, [displayedOpening, onOpeningChange]);
+
   const { whiteHasMoves, blackHasMoves } = useMemo(
     () => ({
       whiteHasMoves: analysis.moves.some((m) => m.color === 'w'),
@@ -257,99 +264,50 @@ export function ReviewView({
   const { game } = analysis;
 
   return (
-    <div className="mx-auto max-w-[1280px] space-y-4 px-3 py-4 sm:px-6 sm:py-5">
-      {/* Barra superior da revisão */}
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={onNewAnalysis}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-slate-800 sm:text-sm"
+    <div className="mx-auto max-w-[1280px] space-y-3 px-3 py-3.5 sm:px-6 sm:py-4">
+      {/* Faixa compacta de abertura/link apenas no mobile (no desktop vive no Header único) */}
+      {(displayedOpening || game.url) && (
+        <div className="flex items-center justify-between gap-2 md:hidden">
+          {displayedOpening ? (
+            <div
+              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg bg-[#21201d] px-2.5 py-1.5 text-xs ring-1 ring-white/[0.08]"
+              title={`${displayedOpening.eco ? `${displayedOpening.eco} • ` : ''}${displayedOpening.name}`}
             >
-              <ArrowLeft className="h-4 w-4" />
-              Nova análise
-            </button>
-
-            {game.timeControl && (
-              <span className="hidden rounded-md bg-slate-900 px-2 py-1 text-xs text-slate-300 ring-1 ring-slate-800 sm:inline-flex">
-                {game.timeControl}
-              </span>
-            )}
-
-            {displayedOpening && (
-              <div
-                className="hidden max-w-md items-center gap-1.5 rounded-lg border border-[#a67c52]/30 bg-[#a67c52]/10 px-2.5 py-1 text-xs text-[#e4c39c] sm:inline-flex"
-                title={`${displayedOpening.eco ? `${displayedOpening.eco} • ` : ''}${displayedOpening.name}`}
-              >
-                <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#d6b28a]" aria-hidden="true" />
-                {displayedOpening.eco && (
-                  <span className="shrink-0 font-mono font-bold text-[#e4c39c]">
-                    {displayedOpening.eco}
-                  </span>
-                )}
-                <span className="truncate text-slate-200">{displayedOpening.name}</span>
-              </div>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="hidden items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1 text-[11px] text-slate-400 lg:flex">
-              <Keyboard className="h-3.5 w-3.5 text-slate-500" />
-              <span>
-                <kbd className="rounded bg-slate-800 px-1 text-slate-200">←</kbd>{' '}
-                <kbd className="rounded bg-slate-800 px-1 text-slate-200">→</kbd>{' '}
-                <kbd className="rounded bg-slate-800 px-1 text-slate-200">↑</kbd>{' '}
-                <kbd className="rounded bg-slate-800 px-1 text-slate-200">↓</kbd>{' '}
-                {isExploringPv ? 'continuação' : 'lances'} •{' '}
-                <kbd className="rounded bg-slate-800 px-1 text-slate-200">F</kbd> virar
-                {isExploringPv && (
-                  <>
-                    {' '}
-                    • <kbd className="rounded bg-emerald-950 px-1 text-emerald-200 ring-1 ring-emerald-500/40">Esc</kbd> voltar
-                  </>
-                )}
-              </span>
+              <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#d6b28a]" aria-hidden="true" />
+              {displayedOpening.eco && (
+                <span className="shrink-0 font-mono font-bold tabular-nums text-[#e4c39c]">
+                  {displayedOpening.eco}
+                </span>
+              )}
+              <span className="truncate text-[#f3f1ed]/90">{displayedOpening.name}</span>
             </div>
+          ) : (
+            <div className="flex-1" />
+          )}
 
-            {game.url && (
-              <a
-                href={game.url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-white"
-              >
-                Partida original
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-            )}
-          </div>
+          {game.url && (
+            <a
+              href={game.url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#21201d] text-[#b5b0a6] ring-1 ring-white/[0.08] transition hover:bg-[#2e2c28] hover:text-[#f3f1ed]"
+              title="Abrir partida original"
+              aria-label="Abrir partida original em nova aba"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          )}
         </div>
-
-        {/* Faixa compacta de abertura no mobile */}
-        {displayedOpening && (
-          <div
-            className="flex items-center gap-1.5 rounded-xl border border-[#a67c52]/30 bg-[#a67c52]/10 px-3 py-1.5 text-xs text-[#e4c39c] sm:hidden"
-            title={`${displayedOpening.eco ? `${displayedOpening.eco} • ` : ''}${displayedOpening.name}`}
-          >
-            <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#d6b28a]" aria-hidden="true" />
-            {displayedOpening.eco && (
-              <span className="shrink-0 font-mono font-bold text-[#e4c39c]">
-                {displayedOpening.eco}
-              </span>
-            )}
-            <span className="truncate text-slate-200">{displayedOpening.name}</span>
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Grade principal responsiva: Tabuleiro à esquerda + Painel de Revisão à direita */}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_390px] lg:items-start xl:grid-cols-[minmax(0,1fr)_420px]">
         {/* Coluna do Tabuleiro */}
-        <div className="mx-auto flex w-full max-w-[540px] flex-col gap-3 lg:max-w-[min(100%,calc(100vh-275px),580px)]">
+        <div className="mx-auto flex w-full max-w-[540px] flex-col gap-3 lg:max-w-[min(100%,calc(100vh-235px),580px)]">
           <BoardPanel
             fen={displayedFen}
             orientation={orientation}
+            boardTheme={boardTheme}
             currentPly={currentPly}
             currentMove={currentMove}
             currentEval={displayedEval}

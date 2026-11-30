@@ -21,7 +21,7 @@ function getUserOutcome(game: GameSummary, searchedUsername: string): {
   const isBlack = game.black.username.toLowerCase() === target;
   const userSide: 'w' | 'b' | null = isWhite ? 'w' : isBlack ? 'b' : null;
 
-  if (!userSide) return { outcome: 'unknown', userSide: null };
+  if (!userSide) return { outcome: 'unknown', userSide };
   if (game.result === '1/2-1/2') return { outcome: 'draw', userSide };
   if (game.result === '1-0') return { outcome: userSide === 'w' ? 'win' : 'loss', userSide };
   if (game.result === '0-1') return { outcome: userSide === 'b' ? 'win' : 'loss', userSide };
@@ -57,7 +57,7 @@ function getTimeClassMeta(timeClass: TimeClass): {
     case 'daily':
       return { label: 'Diária', icon: Calendar, colorClass: 'text-violet-400' };
     default:
-      return { label: 'Partida', icon: Clock, colorClass: 'text-slate-400' };
+      return { label: 'Partida', icon: Clock, colorClass: 'text-[#b5b0a6]' };
   }
 }
 
@@ -71,23 +71,23 @@ const OUTCOME_STYLES: Record<
 > = {
   win: {
     label: 'Vitória',
-    badgeClass: 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40',
+    badgeClass: 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/35',
     borderClass: 'border-l-emerald-500',
   },
   draw: {
     label: 'Empate',
-    badgeClass: 'bg-slate-500/20 text-slate-200 ring-1 ring-slate-500/40',
-    borderClass: 'border-l-slate-400',
+    badgeClass: 'bg-white/[0.08] text-[#f3f1ed] ring-1 ring-white/[0.14]',
+    borderClass: 'border-l-[#7d7870]',
   },
   loss: {
     label: 'Derrota',
-    badgeClass: 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/40',
-    borderClass: 'border-l-rose-500',
+    badgeClass: 'bg-red-500/15 text-red-300 ring-1 ring-red-500/35',
+    borderClass: 'border-l-red-500',
   },
   unknown: {
     label: 'Finalizada',
-    badgeClass: 'bg-slate-800 text-slate-300 ring-1 ring-slate-700',
-    borderClass: 'border-l-slate-700',
+    badgeClass: 'bg-[#2e2c28] text-[#b5b0a6] ring-1 ring-white/[0.08]',
+    borderClass: 'border-l-white/[0.16]',
   },
 };
 
@@ -98,21 +98,23 @@ export function GameList({
   onSelectGame,
 }: GameListProps) {
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-        <h3 className="text-sm font-semibold text-slate-200">
-          {games.length === 1
-            ? '1 partida recente encontrada'
-            : `${games.length} partidas recentes encontradas`}
-          <span className="font-normal text-slate-400">
+        <h3 className="text-xs font-semibold text-[#f3f1ed] sm:text-sm">
+          <span className="tabular-nums">
+            {games.length === 1
+              ? '1 partida recente'
+              : `${games.length} partidas recentes`}
+          </span>
+          <span className="font-normal text-[#b5b0a6]">
             {' '}
-            para <strong className="text-white">{searchedUsername}</strong> ({platformLabel})
+            de <strong className="text-[#f3f1ed]">{searchedUsername}</strong> ({platformLabel})
           </span>
         </h3>
-        <span className="text-xs text-slate-500">Clique em uma partida para revisar</span>
+        <span className="text-xs text-[#7d7870]">Clique para revisar</span>
       </div>
 
-      <div className="grid gap-2.5">
+      <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#1a1916] divide-y divide-white/[0.06]">
         {games.map((game) => {
           const { outcome, userSide } = getUserOutcome(game, searchedUsername);
           const outcomeStyle = OUTCOME_STYLES[outcome];
@@ -124,46 +126,50 @@ export function GameList({
               key={game.id}
               type="button"
               onClick={() => onSelectGame(game)}
-              className={`group flex w-full cursor-pointer items-center justify-between gap-4 rounded-xl border border-slate-800/90 border-l-4 ${outcomeStyle.borderClass} bg-slate-900/75 p-4 text-left transition hover:border-slate-700 hover:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50`}
+              className={`group flex w-full cursor-pointer items-center justify-between gap-3 border-l-[3px] ${outcomeStyle.borderClass} bg-[#21201d] px-3.5 py-3 text-left transition hover:bg-[#262421] focus:outline-none focus-visible:bg-[#2e2c28]`}
             >
-              <div className="min-w-0 flex-1 space-y-2">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 {/* Jogadores */}
-                <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2.5">
-                  <div className="flex min-w-0 items-center gap-2">
+                <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
                     <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-sm border border-slate-400 bg-slate-100"
+                      className="h-2.5 w-2.5 shrink-0 rounded-[2px] border border-white/30 bg-[#f3f1ed]"
                       title="Brancas"
                     />
                     <span
                       className={`truncate text-sm ${
-                        userSide === 'w' ? 'font-bold text-white' : 'font-medium text-slate-200'
+                        userSide === 'w'
+                          ? 'font-bold text-[#f3f1ed]'
+                          : 'font-medium text-[#b5b0a6]'
                       }`}
                     >
                       {game.white.username}
                     </span>
                     {game.white.rating && (
-                      <span className="shrink-0 text-xs text-slate-400">
+                      <span className="shrink-0 font-mono text-xs tabular-nums text-[#7d7870]">
                         ({game.white.rating})
                       </span>
                     )}
                   </div>
 
-                  <span className="hidden text-xs font-medium text-slate-500 sm:inline">vs</span>
+                  <span className="hidden text-xs text-[#7d7870] sm:inline">vs</span>
 
-                  <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
                     <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-sm border border-slate-500 bg-slate-800"
+                      className="h-2.5 w-2.5 shrink-0 rounded-[2px] border border-white/25 bg-[#161512]"
                       title="Pretas"
                     />
                     <span
                       className={`truncate text-sm ${
-                        userSide === 'b' ? 'font-bold text-white' : 'font-medium text-slate-200'
+                        userSide === 'b'
+                          ? 'font-bold text-[#f3f1ed]'
+                          : 'font-medium text-[#b5b0a6]'
                       }`}
                     >
                       {game.black.username}
                     </span>
                     {game.black.rating && (
-                      <span className="shrink-0 text-xs text-slate-400">
+                      <span className="shrink-0 font-mono text-xs tabular-nums text-[#7d7870]">
                         ({game.black.rating})
                       </span>
                     )}
@@ -171,25 +177,27 @@ export function GameList({
                 </div>
 
                 {/* Metadados */}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#7d7870]">
                   <span className="inline-flex items-center gap-1">
                     <TimeIcon className={`h-3.5 w-3.5 ${tcMeta.colorClass}`} />
-                    <span>{tcMeta.label}</span>
-                    <span className="text-slate-500">•</span>
-                    <span className="text-slate-300">{game.timeControl}</span>
+                    <span className="text-[#b5b0a6]">{tcMeta.label}</span>
+                    <span>•</span>
+                    <span className="font-mono tabular-nums text-[#b5b0a6]">
+                      {game.timeControl}
+                    </span>
                   </span>
 
-                  <span className="inline-flex items-center gap-1">
-                    <Calendar className="h-3.5 w-3.5 text-slate-500" />
+                  <span className="inline-flex items-center gap-1 tabular-nums">
+                    <Calendar className="h-3 w-3" />
                     <span>{formatPlayedDate(game.playedAt)}</span>
                   </span>
 
                   {game.termination && (
-                    <span className="hidden text-slate-500 sm:inline">• {game.termination}</span>
+                    <span className="hidden sm:inline">• {game.termination}</span>
                   )}
 
                   {game.openingName && (
-                    <span className="hidden max-w-xs truncate text-slate-500 sm:inline">
+                    <span className="hidden max-w-xs truncate sm:inline">
                       • {game.eco ? `${game.eco} ` : ''}
                       {game.openingName}
                     </span>
@@ -198,18 +206,18 @@ export function GameList({
               </div>
 
               {/* Resultado + seta */}
-              <div className="flex shrink-0 items-center gap-3">
-                <div className="flex flex-col items-end gap-1">
+              <div className="flex shrink-0 items-center gap-2.5">
+                <div className="flex flex-col items-end gap-0.5">
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${outcomeStyle.badgeClass}`}
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${outcomeStyle.badgeClass}`}
                   >
                     {outcome !== 'unknown' ? outcomeStyle.label : game.result}
                   </span>
-                  <span className="font-mono text-[11px] text-slate-500">
+                  <span className="font-mono text-[11px] tabular-nums text-[#7d7870]">
                     {game.result === '1/2-1/2' ? '½–½' : game.result}
                   </span>
                 </div>
-                <ChevronRight className="h-4 w-4 text-slate-500 transition group-hover:translate-x-0.5 group-hover:text-emerald-400" />
+                <ChevronRight className="h-4 w-4 text-[#7d7870] transition group-hover:translate-x-0.5 group-hover:text-emerald-400" />
               </div>
             </button>
           );

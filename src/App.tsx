@@ -1,13 +1,14 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { AnalysisProgress } from './components/analysis/AnalysisProgress';
 import { ImportView } from './components/import/ImportView';
 import { Footer } from './components/layout/Footer';
-import { Header } from './components/layout/Header';
+import { Header, type ReviewHeaderMeta } from './components/layout/Header';
 import { DEFAULT_ANALYSIS_DEPTH } from './core/analyzer';
 import { parsePgnToGameSummary, PgnParseError } from './core/pgnParser';
 import { useGameAnalysis } from './hooks/useGameAnalysis';
-import type { GameSummary } from './types/chess';
+import { useUserPreferences } from './hooks/useUserPreferences';
+import type { GameSummary, OpeningInfo } from './types/chess';
 
 const ReviewView = lazy(() =>
   import('./components/review/ReviewView').then((module) => ({
@@ -17,11 +18,16 @@ const ReviewView = lazy(() =>
 
 function ReviewViewFallback() {
   return (
-    <div className="mx-auto flex max-w-[1280px] items-center justify-center gap-2.5 px-4 py-24 text-sm text-slate-400">
+    <div className="mx-auto flex max-w-[1280px] items-center justify-center gap-2.5 px-4 py-24 text-sm text-[#b5b0a6]">
       <Loader2 className="h-5 w-5 animate-spin text-emerald-400" />
       <span>Carregando tela de revisão...</span>
     </div>
   );
+}
+
+interface ActiveOpeningOverride {
+  analysisKey: string;
+  opening?: OpeningInfo;
 }
 
 export function App() {
@@ -38,7 +44,16 @@ export function App() {
     clearError,
   } = useGameAnalysis();
 
+  const {
+    boardTheme,
+    setBoardTheme,
+    recentUsernames,
+    addRecentUsername,
+    removeRecentUsername,
+  } = useUserPreferences();
+
   const [parseError, setParseError] = useState<string | null>(null);
+  const [openingOverride, setOpeningOverride] = useState<ActiveOpeningOverride | null>(null);
 
   const handleClearErrors = () => {
     setParseError(null);
@@ -79,9 +94,50 @@ export function App() {
   const isCompleted = status === 'completed' && analysis !== null;
   const externalError = parseError || analysisError;
 
+  const analysisKey = analysis ? `${analysis.game.id}-${analysis.analyzedAt}` : '';
+
+  const handleOpeningChange = useCallback(
+    (opening?: OpeningInfo) => {
+      if (!analysisKey) return;
+      setOpeningOverride((prev) => {
+        if (
+          prev &&
+          prev.analysisKey === analysisKey &&
+          prev.opening?.eco === opening?.eco &&
+          prev.opening?.name === opening?.name
+        ) {
+          return prev;
+        }
+        return { analysisKey, opening };
+      });
+    },
+    [analysisKey],
+  );
+
+  const headerOpening =
+    openingOverride && openingOverride.analysisKey === analysisKey
+      ? openingOverride.opening
+      : analysis?.opening;
+
+  const reviewHeaderMeta: ReviewHeaderMeta | undefined = isCompleted
+    ? {
+        opening: headerOpening,
+        timeControl: analysis.game.timeControl,
+        gameUrl: analysis.game.url,
+      }
+    : undefined;
+
+  const headerMode = isCompleted ? 'review' : isAnalyzing ? 'analyzing' : 'import';
+
   return (
-    <div className="flex min-h-screen flex-col overflow-x-clip bg-[#090d16] text-slate-100">
-      <Header showBackAction={isAnalyzing || isCompleted} onBack={handleBackToImport} />
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-[#161512] text-[#f3f1ed]">
+      <Header
+        mode={headerMode}
+        onBack={handleBackToImport}
+        reviewMeta={reviewHeaderMeta}
+        boardTheme={boardTheme}
+        onSelectBoardTheme={setBoardTheme}
+      />
 
       <main className="flex-1">
         {/* Mantém ImportView montada para preservar a lista de partidas buscadas ao voltar/cancelar */}
@@ -91,6 +147,9 @@ export function App() {
             onClearExternalError={handleClearErrors}
             onSelectGame={handleSelectGame}
             onSubmitPgn={handleSubmitPgn}
+            recentUsernames={recentUsernames}
+            onAddRecentUsername={addRecentUsername}
+            onRemoveRecentUsername={removeRecentUsername}
           />
         </div>
 
@@ -106,10 +165,11 @@ export function App() {
         {isCompleted && (
           <Suspense fallback={<ReviewViewFallback />}>
             <ReviewView
-              key={`${analysis.game.id}-${analysis.analyzedAt}`}
+              key={analysisKey}
               analysis={analysis}
               isRestoredFromCache={isRestoredFromCache}
-              onNewAnalysis={clearAnalysis}
+              boardTheme={boardTheme}
+              onOpeningChange={handleOpeningChange}
             />
           </Suspense>
         )}

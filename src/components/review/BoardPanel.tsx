@@ -1,6 +1,12 @@
 import { useMemo, type CSSProperties } from 'react';
 import { GitBranch, Play, Undo2 } from 'lucide-react';
 import { Chessboard, type Arrow, type ChessboardOptions } from 'react-chessboard';
+import {
+  ALPHA_NOTATION_STYLE,
+  BOARD_THEMES,
+  NUMERIC_NOTATION_STYLE,
+  type BoardThemeId,
+} from '../../config/boardThemes';
 import { CLASSIFICATION_META } from '../../core/classifier';
 import { formatEngineScore } from '../../core/evaluation';
 import { formatPvLineTokens, type PvStep } from '../../core/pvLine';
@@ -12,6 +18,7 @@ import { SquareBadgeOverlay } from './SquareBadgeOverlay';
 interface BoardPanelProps {
   fen: string;
   orientation: 'white' | 'black';
+  boardTheme: BoardThemeId;
   currentPly: number;
   currentMove: MoveAnalysis | null;
   currentEval: EngineScore;
@@ -85,6 +92,7 @@ function PlayerBar({ player, color, accuracy, hasMoves, isActiveTurn }: PlayerBa
 export function BoardPanel({
   fen,
   orientation,
+  boardTheme,
   currentPly,
   currentMove,
   currentEval,
@@ -103,6 +111,7 @@ export function BoardPanel({
   onSelectPvStep,
   onExitPv,
 }: BoardPanelProps) {
+  const theme = BOARD_THEMES[boardTheme];
   const moveMeta = currentMove ? CLASSIFICATION_META[currentMove.classification] : null;
   const activePvStep =
     isExploringPv && pvStepIndex !== null ? pvSteps[pvStepIndex] ?? null : null;
@@ -113,10 +122,10 @@ export function BoardPanel({
     if (isExploringPv && activePvStep) {
       return {
         [activePvStep.from]: {
-          backgroundColor: 'rgba(16, 185, 129, 0.28)',
+          backgroundColor: theme.pvHighlightFrom,
         },
         [activePvStep.to]: {
-          backgroundColor: 'rgba(20, 184, 166, 0.46)',
+          backgroundColor: theme.pvHighlightTo,
         },
       };
     }
@@ -125,8 +134,20 @@ export function BoardPanel({
       return {};
     }
 
-    const fromAlpha = moveMeta.showBestMoveArrow ? 0.34 : 0.24;
-    const toAlpha = moveMeta.showBestMoveArrow ? 0.52 : 0.38;
+    const themeOverride = theme.classificationHighlightOverrides?.[currentMove.classification];
+    if (themeOverride) {
+      return {
+        [currentMove.from]: {
+          backgroundColor: themeOverride.from,
+        },
+        [currentMove.to]: {
+          backgroundColor: themeOverride.to,
+        },
+      };
+    }
+
+    const fromAlpha = moveMeta.showBestMoveArrow ? 0.34 : 0.26;
+    const toAlpha = moveMeta.showBestMoveArrow ? 0.54 : 0.42;
 
     return {
       [currentMove.from]: {
@@ -136,7 +157,7 @@ export function BoardPanel({
         backgroundColor: hexToRgba(moveMeta.color, toAlpha),
       },
     };
-  }, [isExploringPv, activePvStep, currentPly, currentMove, moveMeta]);
+  }, [isExploringPv, activePvStep, currentPly, currentMove, moveMeta, theme]);
 
   const arrows = useMemo<Arrow[]>(() => {
     if (isExploringPv) {
@@ -145,7 +166,7 @@ export function BoardPanel({
         {
           startSquare: nextPvStep.from,
           endSquare: nextPvStep.to,
-          color: 'rgba(45, 212, 191, 0.62)',
+          color: theme.pvArrowColor,
         },
       ];
     }
@@ -164,10 +185,10 @@ export function BoardPanel({
       {
         startSquare: currentMove.bestMoveFrom,
         endSquare: currentMove.bestMoveTo,
-        color: 'rgba(34, 197, 94, 0.88)',
+        color: theme.bestMoveArrowColor,
       },
     ];
-  }, [isExploringPv, nextPvStep, currentPly, currentMove, moveMeta]);
+  }, [isExploringPv, nextPvStep, currentPly, currentMove, moveMeta, theme]);
 
   const boardOptions = useMemo<ChessboardOptions>(
     () => ({
@@ -181,15 +202,19 @@ export function BoardPanel({
       showNotation: true,
       squareStyles,
       arrows,
-      lightSquareStyle: { backgroundColor: '#d9e2ec' },
-      darkSquareStyle: { backgroundColor: '#5c768d' },
+      lightSquareStyle: { backgroundColor: theme.lightSquare },
+      darkSquareStyle: { backgroundColor: theme.darkSquare },
+      lightSquareNotationStyle: { color: theme.lightSquareNotation },
+      darkSquareNotationStyle: { color: theme.darkSquareNotation },
+      alphaNotationStyle: ALPHA_NOTATION_STYLE,
+      numericNotationStyle: NUMERIC_NOTATION_STYLE,
       boardStyle: {
-        borderRadius: '10px',
+        borderRadius: '8px',
         overflow: 'hidden',
-        boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)',
+        boxShadow: '0 10px 28px rgba(0, 0, 0, 0.45)',
       },
     }),
-    [fen, orientation, squareStyles, arrows],
+    [fen, orientation, squareStyles, arrows, theme],
   );
 
   const topColor: 'w' | 'b' = orientation === 'white' ? 'b' : 'w';
@@ -275,10 +300,10 @@ export function BoardPanel({
 
         <div className="relative aspect-square min-w-0 flex-1">
           <div
-            className={`h-full w-full overflow-hidden rounded-[10px] transition-shadow ${
+            className={`h-full w-full overflow-hidden rounded-[8px] transition-shadow ${
               isExploringPv
                 ? 'ring-2 ring-emerald-500/70 shadow-[0_0_24px_rgba(16,185,129,0.16)]'
-                : 'ring-1 ring-slate-700/80'
+                : 'ring-1 ring-white/[0.12]'
             }`}
           >
             <Chessboard options={boardOptions} />
