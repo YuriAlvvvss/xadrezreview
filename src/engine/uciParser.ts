@@ -22,6 +22,10 @@ export interface ParsedBestMove {
   ponderUci?: string;
 }
 
+export const MAX_PV_LENGTH = 8;
+
+const UCI_MOVE_REGEX = /^[a-h][1-8][a-h][1-8][qrbn]?$/i;
+
 const SCORE_REGEX = /\bscore\s+(cp|mate)\s+(-?\d+)/;
 const DEPTH_REGEX = /\bdepth\s+(\d+)/;
 const MULTIPV_REGEX = /\bmultipv\s+(\d+)/;
@@ -96,7 +100,8 @@ export function parseUciInfoLine(line: string): ParsedUciInfo | null {
     ? pvMatch[1]
         .trim()
         .split(/\s+/)
-        .filter((token) => /^[a-h][1-8][a-h][1-8][qrbn]?$/i.test(token))
+        .filter((token) => UCI_MOVE_REGEX.test(token))
+        .slice(0, MAX_PV_LENGTH)
         .map((token) => token.toLowerCase())
     : [];
 
@@ -164,6 +169,90 @@ export function mergeUciEvalSnapshot(
   return current;
 }
 
+function isPrefixOf(shorter: string[], longer: string[]): boolean {
+  if (shorter.length > longer.length) return false;
+  for (let i = 0; i < shorter.length; i++) {
+    if (shorter[i] !== longer[i]) return false;
+  }
+  return true;
+}
+
+/**
+ * Indexa a PV mais completa por primeiro lance UCI (`pv[0]`), ignorando linhas
+ * `upperbound`/`lowerbound` incompletas para proteger contra cortes de Transposition Table
+ * sem nunca misturar a continuação de um lance candidato anterior com outro `bestmove`.
+ */
+export function updateLongestPvByFirstMove(
+  cache: Map<string, string[]>,
+  incoming: ParsedUciInfo,
+): void {
+  if (incoming.multipv !== 1 || incoming.isBound || incoming.pvUci.length === 0) {
+    return;
+  }
+
+  const candidate = incoming.pvUci.slice(0, MAX_PV_LENGTH);
+  const firstMove = candidate[0];
+  const existing = cache.get(firstMove);
+
+  if (!existing) {
+    cache.set(firstMove, candidate);
+    return;
+  }
+
+  // Preferir a nova linha quando for igual/mais longa ou quando uma profundidade maior
+  // encontrar uma continuação completa (5+ meios-lances) diferente de um mero prefixo curto.
+  if (
+    candidate.length >= existing.length ||
+    (candidate.length >= 5 && !isPrefixOf(candidate, existing))
+  ) {
+    cache.set(firstMove, candidate);
+  }
+}
+
+/**
+ * Resolve a PV final alinhada exclusivamente ao `bestMoveUci` oficial da engine:
+ * - Nunca combina continuações de outro lance candidato;
+ * - Recupera a linha mais longa indexada por `bestMoveUci` se o último depth sofreu corte de TT;
+ * - Usa `[bestMoveUci, ponderUci]` como fallback quando só há 1 lance registrado;
+ * - Limita o resultado a `MAX_PV_LENGTH` (8 meios-lances).
+ */
+export function resolveFinalPvUci(
+  bestMoveUci: string,
+  ponderUci: string | undefined,
+  bestSnapshot: UciEvalSnapshot | null,
+  longestPvByFirstMove: ReadonlyMap<string, string[]>,
+): string[] {
+  const cleanBest = bestMoveUci.trim().toLowerCase();
+  if (!cleanBest || !UCI_MOVE_REGEX.test(cleanBest)) {
+    return [];
+  }
+
+  const snapshotPv =
+    bestSnapshot && bestSnapshot.isExact && bestSnapshot.pvUci[0] === cleanBest
+      ? bestSnapshot.pvUci.slice(0, MAX_PV_LENGTH)
+      : [];
+
+  const cachedPv = (longestPvByFirstMove.get(cleanBest) ?? []).slice(0, MAX_PV_LENGTH);
+
+  let chosen: string[];
+  if (snapshotPv.length >= 5 || snapshotPv.length >= cachedPv.length) {
+    chosen = snapshotPv;
+  } else {
+    chosen = cachedPv;
+  }
+
+  if (chosen.length === 0) {
+    chosen = [cleanBest];
+  }
+
+  const cleanPonder = ponderUci?.trim().toLowerCase();
+  if (chosen.length === 1 && cleanPonder && UCI_MOVE_REGEX.test(cleanPonder)) {
+    chosen = [cleanBest, cleanPonder];
+  }
+
+  return chosen.slice(0, MAX_PV_LENGTH);
+}
+
 /**
  * Faz o parse de uma linha `bestmove ...`, tratando `(none)` de forma segura.
  */
@@ -177,7 +266,9 @@ export function parseBestMoveLine(line: string): ParsedBestMove | null {
 
   const rawPonder = match[2]?.toLowerCase();
   const ponderUci =
-    rawPonder && rawPonder !== '(none)' && rawPonder !== 'none' ? rawPonder : undefined;
+    rawPonder && rawPonder !== '(none)' && rawPonder !== 'none' && UCI_MOVE_REGEX.test(rawPonder)
+      ? rawPonder
+      : undefined;
 
   return { bestMoveUci, ponderUci };
 }

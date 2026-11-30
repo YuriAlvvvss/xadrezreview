@@ -83,8 +83,8 @@ export interface MoveAnalysis {
   bestMoveSan?: string;            // Conversão legível (ex.: "Bxf7+", "e8=Q+")
   bestMoveFrom: string;            // Origem da seta no tabuleiro
   bestMoveTo: string;              // Destino da seta no tabuleiro
-  pvUci: string[];                 // Linha principal UCI
-  pvSan?: string[];                // Linha principal em SAN a partir de fenBefore (Fase 2)
+  pvUci: string[];                 // Linha principal UCI validada (até 8 meios-lances)
+  pvSan: string[];                 // Linha principal em SAN a partir de fenBefore (mesmo tamanho de pvUci)
   depth: number;
 
   // Campos da Fase 2 e preparação para Fase 3:

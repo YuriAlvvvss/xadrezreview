@@ -17,6 +17,7 @@ import { computeWinPercentLoss, scoreToWhiteWinPercent } from './evaluation';
 import { loadOpeningBook, toPositionKey, type OpeningBook } from './openingBook';
 import { translateOpeningName } from './openingTranslator';
 import { parsePgn, uciToSan } from './pgnParser';
+import { normalizePvLine } from './pvLine';
 
 export const DEFAULT_ANALYSIS_DEPTH = 13;
 
@@ -179,9 +180,19 @@ export async function analyzeGame(
       );
 
       const bestMoveUci = sanitizeBestMoveUci(beforeEvalPos.bestMoveUci);
+      const rawPvUci =
+        beforeEvalPos.pvUci.length > 0
+          ? beforeEvalPos.pvUci
+          : bestMoveUci
+            ? [bestMoveUci]
+            : [];
+      const normalizedPv = normalizePvLine(move.fenBefore, rawPvUci);
       const bestMoveFrom = bestMoveUci.length >= 4 ? bestMoveUci.slice(0, 2) : '';
       const bestMoveTo = bestMoveUci.length >= 4 ? bestMoveUci.slice(2, 4) : '';
-      const bestMoveSan = bestMoveUci ? uciToSan(move.fenBefore, bestMoveUci) : undefined;
+      const bestMoveSan =
+        (bestMoveUci && normalizedPv.pvUci[0] === bestMoveUci
+          ? normalizedPv.pvSan[0]
+          : undefined) ?? (bestMoveUci ? uciToSan(move.fenBefore, bestMoveUci) : undefined);
 
       const positionKey = inBook ? toPositionKey(move.fenAfter) : '';
       const matchedOpening = inBook ? openingBook.lookupOpening(positionKey) : undefined;
@@ -232,7 +243,8 @@ export async function analyzeGame(
         bestMoveSan,
         bestMoveFrom,
         bestMoveTo,
-        pvUci: beforeEvalPos.pvUci,
+        pvUci: normalizedPv.pvUci,
+        pvSan: normalizedPv.pvSan,
         depth: beforeEvalPos.depth || depth,
         isBook,
         opening: lastOpening,

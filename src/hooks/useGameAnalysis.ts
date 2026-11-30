@@ -46,7 +46,11 @@ function isValidCachedAnalysis(data: unknown): data is GameAnalysis {
       Boolean(move) &&
       typeof move.classification === 'string' &&
       move.classification in CLASSIFICATION_META &&
-      Array.isArray(move.pvUci),
+      Array.isArray(move.pvUci) &&
+      Array.isArray(move.pvSan) &&
+      move.pvSan.length === move.pvUci.length &&
+      move.pvUci.every((item) => typeof item === 'string') &&
+      move.pvSan.every((item) => typeof item === 'string'),
   );
 }
 

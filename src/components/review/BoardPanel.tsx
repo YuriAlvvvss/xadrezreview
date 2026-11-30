@@ -2,6 +2,7 @@ import { useMemo, type CSSProperties } from 'react';
 import { Chessboard, type Arrow, type ChessboardOptions } from 'react-chessboard';
 import { CLASSIFICATION_META } from '../../core/classifier';
 import { formatEngineScore } from '../../core/evaluation';
+import { formatPvLineText } from '../../core/pvLine';
 import type { EngineScore, MoveAnalysis, PlayerInfo } from '../../types/chess';
 import { ClassificationBadgeIcon } from './ClassificationBadgeIcon';
 import { EvalBar } from './EvalBar';
@@ -157,6 +158,10 @@ export function BoardPanel({
   const bottomHasMoves = bottomColor === 'w' ? whiteHasMoves : blackHasMoves;
 
   const bestMoveLabel = currentMove?.bestMoveSan ?? currentMove?.bestMoveUci;
+  const pvPreviewText = useMemo(() => {
+    if (!currentMove || currentMove.pvSan.length === 0) return '';
+    return formatPvLineText(currentMove.fenBefore, currentMove.pvSan);
+  }, [currentMove]);
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -203,51 +208,62 @@ export function BoardPanel({
       />
 
       {/* Faixa compacta de feedback do lance atual */}
-      <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2 text-xs">
+      <div className="flex min-h-[44px] flex-col justify-center gap-2 rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2 text-xs">
         {currentMove && moveMeta ? (
           <>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full py-0.5 pl-1 pr-2.5 text-[11px] font-semibold ${moveMeta.badgeClass}`}
-              >
-                <ClassificationBadgeIcon kind={currentMove.classification} size="xs" />
-                {moveMeta.label}
-              </span>
-              <span className="shrink-0 font-mono text-sm font-bold text-white">
-                {currentMove.color === 'w'
-                  ? `${currentMove.moveNumber}. ${currentMove.san}`
-                  : `${currentMove.moveNumber}... ${currentMove.san}`}
-              </span>
-              {currentMove.classification === 'book' && currentMove.opening && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <span
-                  className="max-w-[230px] truncate text-[#d6b28a]/90 sm:max-w-[290px]"
-                  title={`${currentMove.opening.eco ? `${currentMove.opening.eco} • ` : ''}${currentMove.opening.name}`}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full py-0.5 pl-1 pr-2.5 text-[11px] font-semibold ${moveMeta.badgeClass}`}
                 >
-                  • {currentMove.opening.eco ? `${currentMove.opening.eco} ` : ''}
-                  {currentMove.opening.name}
+                  <ClassificationBadgeIcon kind={currentMove.classification} size="xs" />
+                  {moveMeta.label}
                 </span>
-              )}
-              {moveMeta.showBestMoveArrow && bestMoveLabel && (
-                <span className="text-slate-300">
-                  • Melhor era{' '}
-                  <strong className="font-mono text-emerald-300">{bestMoveLabel}</strong>
+                <span className="shrink-0 font-mono text-sm font-bold text-white">
+                  {currentMove.color === 'w'
+                    ? `${currentMove.moveNumber}. ${currentMove.san}`
+                    : `${currentMove.moveNumber}... ${currentMove.san}`}
                 </span>
-              )}
+                {currentMove.classification === 'book' && currentMove.opening && (
+                  <span
+                    className="max-w-[230px] truncate text-[#d6b28a]/90 sm:max-w-[290px]"
+                    title={`${currentMove.opening.eco ? `${currentMove.opening.eco} • ` : ''}${currentMove.opening.name}`}
+                  >
+                    • {currentMove.opening.eco ? `${currentMove.opening.eco} ` : ''}
+                    {currentMove.opening.name}
+                  </span>
+                )}
+                {moveMeta.showBestMoveArrow && bestMoveLabel && (
+                  <span className="text-slate-300">
+                    • Melhor era{' '}
+                    <strong className="font-mono text-emerald-300">{bestMoveLabel}</strong>
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 font-mono text-xs">
+                {currentMove.winPercentLoss > 0 && (
+                  <span className="text-slate-400">
+                    −{currentMove.winPercentLoss.toFixed(1)}%
+                  </span>
+                )}
+                <span className="rounded-md bg-slate-950 px-2 py-0.5 font-semibold text-slate-200 ring-1 ring-slate-800">
+                  {formatEngineScore(currentEval)}
+                </span>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2 font-mono text-xs">
-              {currentMove.winPercentLoss > 0 && (
-                <span className="text-slate-400">
-                  −{currentMove.winPercentLoss.toFixed(1)}%
+            {pvPreviewText && (
+              <div className="flex items-baseline gap-2 border-t border-slate-800/80 pt-1.5 text-[11px]">
+                <span className="shrink-0 font-medium text-slate-400">Melhor linha:</span>
+                <span className="min-w-0 break-words font-mono text-emerald-300/90">
+                  {pvPreviewText}
                 </span>
-              )}
-              <span className="rounded-md bg-slate-950 px-2 py-0.5 font-semibold text-slate-200 ring-1 ring-slate-800">
-                {formatEngineScore(currentEval)}
-              </span>
-            </div>
+              </div>
+            )}
           </>
         ) : (
-          <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-slate-400">
               Posição inicial • use <kbd className="rounded border border-slate-700 bg-slate-800 px-1 text-[10px] text-slate-300">←</kbd>{' '}
               <kbd className="rounded border border-slate-700 bg-slate-800 px-1 text-[10px] text-slate-300">→</kbd> ou clique no gráfico para navegar
@@ -255,7 +271,7 @@ export function BoardPanel({
             <span className="rounded-md bg-slate-950 px-2 py-0.5 font-mono font-semibold text-slate-200 ring-1 ring-slate-800">
               {formatEngineScore(currentEval)}
             </span>
-          </>
+          </div>
         )}
       </div>
     </div>

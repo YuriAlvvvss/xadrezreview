@@ -6,6 +6,8 @@ import {
   normalizeScoreToWhite,
   parseBestMoveLine,
   parseUciInfoLine,
+  resolveFinalPvUci,
+  updateLongestPvByFirstMove,
   type UciEvalSnapshot,
 } from './uciParser';
 
@@ -175,6 +177,7 @@ export class StockfishClient {
       `Tempo limite excedido analisando a posição (depth ${depth}).`,
       (resolve, _reject, send) => {
         let bestSnapshot: UciEvalSnapshot | null = null;
+        const longestPvByFirstMove = new Map<string, string[]>();
 
         send(`position fen ${fen}`);
         send(`go depth ${depth}`);
@@ -183,6 +186,7 @@ export class StockfishClient {
           const info = parseUciInfoLine(line);
           if (info) {
             bestSnapshot = mergeUciEvalSnapshot(bestSnapshot, info);
+            updateLongestPvByFirstMove(longestPvByFirstMove, info);
             return;
           }
 
@@ -193,12 +197,12 @@ export class StockfishClient {
             ? normalizeScoreToWhite(bestSnapshot.scoreType, bestSnapshot.scoreValue, turn)
             : { type: 'cp', value: 0 };
 
-          const pvUci =
-            bestSnapshot && bestSnapshot.pvUci.length > 0
-              ? bestSnapshot.pvUci
-              : bestMove.bestMoveUci
-                ? [bestMove.bestMoveUci]
-                : [];
+          const pvUci = resolveFinalPvUci(
+            bestMove.bestMoveUci,
+            bestMove.ponderUci,
+            bestSnapshot,
+            longestPvByFirstMove,
+          );
 
           resolve({
             score,
