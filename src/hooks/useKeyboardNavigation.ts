@@ -7,6 +7,7 @@ interface UseKeyboardNavigationOptions {
   onFirst: () => void;
   onLast: () => void;
   onFlip: () => void;
+  onEscape?: () => void;
 }
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -20,7 +21,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 
 /**
  * Atalhos de teclado da tela de revisão:
- * - ← (anterior), → (próximo), ↑ (início / ply 0), ↓ (fim), F (virar tabuleiro).
+ * - ← (anterior), → (próximo), ↑ (início), ↓ (fim), F (virar tabuleiro), Esc (sair da continuação).
  * Ignora eventos quando o foco está em campos editáveis ou com modificadores (Ctrl/Alt/Meta).
  */
 export function useKeyboardNavigation({
@@ -30,6 +31,7 @@ export function useKeyboardNavigation({
   onFirst,
   onLast,
   onFlip,
+  onEscape,
 }: UseKeyboardNavigationOptions): void {
   useEffect(() => {
     if (!enabled) return;
@@ -60,6 +62,12 @@ export function useKeyboardNavigation({
           event.preventDefault();
           onFlip();
           break;
+        case 'Escape':
+          if (onEscape) {
+            event.preventDefault();
+            onEscape();
+          }
+          break;
         default:
           break;
       }
@@ -67,5 +75,5 @@ export function useKeyboardNavigation({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [enabled, onPrev, onNext, onFirst, onLast, onFlip]);
+  }, [enabled, onPrev, onNext, onFirst, onLast, onFlip, onEscape]);
 }

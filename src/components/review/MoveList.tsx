@@ -6,6 +6,7 @@ import { ClassificationBadgeIcon } from './ClassificationBadgeIcon';
 interface MoveListProps {
   moves: MoveAnalysis[];
   currentPly: number;
+  isExploringPv?: boolean;
   onSelectPly: (ply: number) => void;
 }
 
@@ -15,7 +16,12 @@ interface MoveRow {
   black?: MoveAnalysis;
 }
 
-export function MoveList({ moves, currentPly, onSelectPly }: MoveListProps) {
+export function MoveList({
+  moves,
+  currentPly,
+  isExploringPv = false,
+  onSelectPly,
+}: MoveListProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const activeMoveRef = useRef<HTMLButtonElement | null>(null);
 
@@ -88,10 +94,16 @@ export function MoveList({ moves, currentPly, onSelectPly }: MoveListProps) {
         ref={isActive ? activeMoveRef : undefined}
         type="button"
         onClick={() => onSelectPly(move.ply)}
-        title={`${meta.label} (${move.san})${openingHint}`}
+        title={
+          isExploringPv && isActive
+            ? `${meta.label} (${move.san}) — Clique para voltar à partida neste lance`
+            : `${meta.label} (${move.san})${openingHint}`
+        }
         className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left font-mono text-xs transition ${
           isActive
-            ? 'bg-emerald-500/20 font-bold text-white ring-1 ring-emerald-500/60'
+            ? isExploringPv
+              ? 'bg-emerald-500/12 font-semibold text-emerald-100 ring-1 ring-emerald-400/45'
+              : 'bg-emerald-500/20 font-bold text-white ring-1 ring-emerald-500/60'
             : 'text-slate-200 hover:bg-slate-800/80 hover:text-white'
         }`}
       >
@@ -116,6 +128,11 @@ export function MoveList({ moves, currentPly, onSelectPly }: MoveListProps) {
           <span className="rounded bg-slate-950 px-1.5 py-0.5 font-mono text-[11px] text-slate-400">
             {currentPly}/{moves.length}
           </span>
+          {isExploringPv && (
+            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300 ring-1 ring-emerald-500/35">
+              Em continuação
+            </span>
+          )}
         </div>
 
         <button

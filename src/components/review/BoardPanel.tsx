@@ -1,8 +1,9 @@
 import { useMemo, type CSSProperties } from 'react';
+import { GitBranch, Play, Undo2 } from 'lucide-react';
 import { Chessboard, type Arrow, type ChessboardOptions } from 'react-chessboard';
 import { CLASSIFICATION_META } from '../../core/classifier';
 import { formatEngineScore } from '../../core/evaluation';
-import { formatPvLineText } from '../../core/pvLine';
+import { formatPvLineTokens, type PvStep } from '../../core/pvLine';
 import type { EngineScore, MoveAnalysis, PlayerInfo } from '../../types/chess';
 import { ClassificationBadgeIcon } from './ClassificationBadgeIcon';
 import { EvalBar } from './EvalBar';
@@ -21,6 +22,13 @@ interface BoardPanelProps {
   blackAccuracy: number;
   whiteHasMoves: boolean;
   blackHasMoves: boolean;
+  pvSteps: PvStep[];
+  isExploringPv: boolean;
+  pvStepIndex: number | null;
+  canExplorePv: boolean;
+  onStartPv: (initialStepIndex?: number) => void;
+  onSelectPvStep: (stepIndex: number) => void;
+  onExitPv: () => void;
 }
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -29,6 +37,10 @@ function hexToRgba(hex: string, alpha: number): string {
   const g = Number.parseInt(clean.slice(2, 4), 16);
   const b = Number.parseInt(clean.slice(4, 6), 16);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function formatMoveSanLabel(moveNumber: number, color: 'w' | 'b', san: string): string {
+  return color === 'w' ? `${moveNumber}. ${san}` : `${moveNumber}... ${san}`;
 }
 
 interface PlayerBarProps {
@@ -58,7 +70,7 @@ function PlayerBar({ player, color, accuracy, hasMoves, isActiveTurn }: PlayerBa
         {isActiveTurn && (
           <span
             className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"
-            title="Último lance jogado"
+            title="Último lance exibido"
           />
         )}
       </div>
@@ -83,10 +95,32 @@ export function BoardPanel({
   blackAccuracy,
   whiteHasMoves,
   blackHasMoves,
+  pvSteps,
+  isExploringPv,
+  pvStepIndex,
+  canExplorePv,
+  onStartPv,
+  onSelectPvStep,
+  onExitPv,
 }: BoardPanelProps) {
   const moveMeta = currentMove ? CLASSIFICATION_META[currentMove.classification] : null;
+  const activePvStep =
+    isExploringPv && pvStepIndex !== null ? pvSteps[pvStepIndex] ?? null : null;
+  const nextPvStep =
+    isExploringPv && pvStepIndex !== null ? pvSteps[pvStepIndex + 1] ?? null : null;
 
   const squareStyles = useMemo<Record<string, CSSProperties>>(() => {
+    if (isExploringPv && activePvStep) {
+      return {
+        [activePvStep.from]: {
+          backgroundColor: 'rgba(16, 185, 129, 0.28)',
+        },
+        [activePvStep.to]: {
+          backgroundColor: 'rgba(20, 184, 166, 0.46)',
+        },
+      };
+    }
+
     if (currentPly === 0 || !currentMove || !moveMeta) {
       return {};
     }
@@ -102,9 +136,20 @@ export function BoardPanel({
         backgroundColor: hexToRgba(moveMeta.color, toAlpha),
       },
     };
-  }, [currentPly, currentMove, moveMeta]);
+  }, [isExploringPv, activePvStep, currentPly, currentMove, moveMeta]);
 
   const arrows = useMemo<Arrow[]>(() => {
+    if (isExploringPv) {
+      if (!nextPvStep) return [];
+      return [
+        {
+          startSquare: nextPvStep.from,
+          endSquare: nextPvStep.to,
+          color: 'rgba(45, 212, 191, 0.62)',
+        },
+      ];
+    }
+
     if (
       currentPly === 0 ||
       !currentMove ||
@@ -122,7 +167,7 @@ export function BoardPanel({
         color: 'rgba(34, 197, 94, 0.88)',
       },
     ];
-  }, [currentPly, currentMove, moveMeta]);
+  }, [isExploringPv, nextPvStep, currentPly, currentMove, moveMeta]);
 
   const boardOptions = useMemo<ChessboardOptions>(
     () => ({
@@ -157,21 +202,66 @@ export function BoardPanel({
   const topHasMoves = topColor === 'w' ? whiteHasMoves : blackHasMoves;
   const bottomHasMoves = bottomColor === 'w' ? whiteHasMoves : blackHasMoves;
 
+  const activeTurnColor = activePvStep ? activePvStep.color : currentMove?.color;
   const bestMoveLabel = currentMove?.bestMoveSan ?? currentMove?.bestMoveUci;
-  const pvPreviewText = useMemo(() => {
-    if (!currentMove || currentMove.pvSan.length === 0) return '';
-    return formatPvLineText(currentMove.fenBefore, currentMove.pvSan);
-  }, [currentMove]);
+
+  const pvTokens = useMemo(() => {
+    if (!currentMove || pvSteps.length === 0) return [];
+    const sanList =
+      currentMove.pvSan.length === pvSteps.length
+        ? currentMove.pvSan
+        : pvSteps.map((step) => step.san);
+    return formatPvLineTokens(currentMove.fenBefore, sanList);
+  }, [currentMove, pvSteps]);
+
+  const playedMatchesTopPv = Boolean(
+    currentMove &&
+      pvSteps[0] &&
+      currentMove.uci.toLowerCase() === pvSteps[0].uci.toLowerCase(),
+  );
+
+  const isCriticalMove = Boolean(moveMeta?.showBestMoveArrow);
 
   return (
     <div className="flex flex-col gap-2.5">
+      {/* Banner explícito do modo de exploração de continuação */}
+      {isExploringPv && activePvStep && pvStepIndex !== null && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/45 bg-emerald-950/55 px-3 py-2 text-xs shadow-lg shadow-emerald-950/30"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <GitBranch className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+            <span className="font-semibold text-emerald-100">
+              Explorando melhor continuação
+            </span>
+            <span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-200 ring-1 ring-emerald-400/35">
+              Passo {pvStepIndex + 1}/{pvSteps.length}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onExitPv}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-slate-900/90 px-2.5 py-1 text-[11px] font-semibold text-emerald-100 transition hover:border-emerald-300/70 hover:bg-slate-800 hover:text-white"
+          >
+            <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Voltar à partida
+            <kbd className="hidden rounded bg-slate-800 px-1 py-0.5 font-mono text-[10px] text-slate-300 sm:inline">
+              Esc
+            </kbd>
+          </button>
+        </div>
+      )}
+
       {/* Faixa do jogador superior (alinhada ao tabuleiro + barra) */}
       <PlayerBar
         player={topPlayer}
         color={topColor}
         accuracy={topAccuracy}
         hasMoves={topHasMoves}
-        isActiveTurn={currentMove?.color === topColor}
+        isActiveTurn={activeTurnColor === topColor}
       />
 
       {/* Barra de avaliação vertical + Tabuleiro quadrado */}
@@ -180,20 +270,38 @@ export function BoardPanel({
           evalScore={currentEval}
           whiteWinPercent={currentWhiteWinPercent}
           orientation={orientation}
+          isPvPreview={isExploringPv}
         />
 
         <div className="relative aspect-square min-w-0 flex-1">
-          <div className="h-full w-full overflow-hidden rounded-[10px] ring-1 ring-slate-700/80">
+          <div
+            className={`h-full w-full overflow-hidden rounded-[10px] transition-shadow ${
+              isExploringPv
+                ? 'ring-2 ring-emerald-500/70 shadow-[0_0_24px_rgba(16,185,129,0.16)]'
+                : 'ring-1 ring-slate-700/80'
+            }`}
+          >
             <Chessboard options={boardOptions} />
           </div>
 
-          {currentPly > 0 && currentMove && moveMeta && (
+          {isExploringPv && activePvStep ? (
             <SquareBadgeOverlay
-              square={currentMove.to}
-              kind={currentMove.classification}
+              square={activePvStep.to}
+              kind="engine"
               orientation={orientation}
-              label={moveMeta.label}
+              label="Continuação da engine"
             />
+          ) : (
+            currentPly > 0 &&
+            currentMove &&
+            moveMeta && (
+              <SquareBadgeOverlay
+                square={currentMove.to}
+                kind={currentMove.classification}
+                orientation={orientation}
+                label={moveMeta.label}
+              />
+            )
           )}
         </div>
       </div>
@@ -204,69 +312,172 @@ export function BoardPanel({
         color={bottomColor}
         accuracy={bottomAccuracy}
         hasMoves={bottomHasMoves}
-        isActiveTurn={currentMove?.color === bottomColor}
+        isActiveTurn={activeTurnColor === bottomColor}
       />
 
-      {/* Faixa compacta de feedback do lance atual */}
-      <div className="flex min-h-[44px] flex-col justify-center gap-2 rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2 text-xs">
+      {/* Faixa compacta de feedback do lance e exploração interativa da PV */}
+      <div
+        className={`flex min-h-[44px] flex-col justify-center gap-2 rounded-xl border px-3.5 py-2 text-xs transition-colors ${
+          isExploringPv
+            ? 'border-emerald-500/40 bg-emerald-950/25'
+            : 'border-slate-800/90 bg-slate-900/75'
+        }`}
+      >
         {currentMove && moveMeta ? (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <span
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full py-0.5 pl-1 pr-2.5 text-[11px] font-semibold ${moveMeta.badgeClass}`}
-                >
-                  <ClassificationBadgeIcon kind={currentMove.classification} size="xs" />
-                  {moveMeta.label}
-                </span>
-                <span className="shrink-0 font-mono text-sm font-bold text-white">
-                  {currentMove.color === 'w'
-                    ? `${currentMove.moveNumber}. ${currentMove.san}`
-                    : `${currentMove.moveNumber}... ${currentMove.san}`}
-                </span>
-                {currentMove.classification === 'book' && currentMove.opening && (
-                  <span
-                    className="max-w-[230px] truncate text-[#d6b28a]/90 sm:max-w-[290px]"
-                    title={`${currentMove.opening.eco ? `${currentMove.opening.eco} • ` : ''}${currentMove.opening.name}`}
-                  >
-                    • {currentMove.opening.eco ? `${currentMove.opening.eco} ` : ''}
-                    {currentMove.opening.name}
+            {isExploringPv && activePvStep ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-teal-500/20 py-0.5 pl-1 pr-2.5 text-[11px] font-semibold text-teal-200 ring-1 ring-teal-400/45">
+                    <ClassificationBadgeIcon kind="engine" size="xs" />
+                    Melhor linha
                   </span>
-                )}
-                {moveMeta.showBestMoveArrow && bestMoveLabel && (
-                  <span className="text-slate-300">
-                    • Melhor era{' '}
-                    <strong className="font-mono text-emerald-300">{bestMoveLabel}</strong>
+                  <span className="shrink-0 font-mono text-sm font-bold text-white">
+                    {formatMoveSanLabel(
+                      activePvStep.moveNumber,
+                      activePvStep.color,
+                      activePvStep.san,
+                    )}
                   </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 font-mono text-xs">
-                {currentMove.winPercentLoss > 0 && (
                   <span className="text-slate-400">
-                    −{currentMove.winPercentLoss.toFixed(1)}%
+                    • {playedMatchesTopPv ? 'após' : 'em vez de'}{' '}
+                    <span className="font-mono text-slate-300">
+                      {formatMoveSanLabel(
+                        currentMove.moveNumber,
+                        currentMove.color,
+                        currentMove.san,
+                      )}
+                    </span>
                   </span>
-                )}
-                <span className="rounded-md bg-slate-950 px-2 py-0.5 font-semibold text-slate-200 ring-1 ring-slate-800">
+                </div>
+
+                <span
+                  className="rounded-md bg-slate-950 px-2 py-0.5 font-mono font-semibold text-emerald-200 ring-1 ring-emerald-500/45"
+                  title="Avaliação esperada da melhor linha"
+                >
                   {formatEngineScore(currentEval)}
                 </span>
               </div>
-            </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full py-0.5 pl-1 pr-2.5 text-[11px] font-semibold ${moveMeta.badgeClass}`}
+                  >
+                    <ClassificationBadgeIcon kind={currentMove.classification} size="xs" />
+                    {moveMeta.label}
+                  </span>
+                  <span className="shrink-0 font-mono text-sm font-bold text-white">
+                    {formatMoveSanLabel(
+                      currentMove.moveNumber,
+                      currentMove.color,
+                      currentMove.san,
+                    )}
+                  </span>
+                  {currentMove.classification === 'book' && currentMove.opening && (
+                    <span
+                      className="max-w-[230px] truncate text-[#d6b28a]/90 sm:max-w-[290px]"
+                      title={`${currentMove.opening.eco ? `${currentMove.opening.eco} • ` : ''}${currentMove.opening.name}`}
+                    >
+                      • {currentMove.opening.eco ? `${currentMove.opening.eco} ` : ''}
+                      {currentMove.opening.name}
+                    </span>
+                  )}
+                  {moveMeta.showBestMoveArrow && bestMoveLabel && (
+                    <span className="text-slate-300">
+                      • Melhor era{' '}
+                      <strong className="font-mono text-emerald-300">{bestMoveLabel}</strong>
+                    </span>
+                  )}
+                </div>
 
-            {pvPreviewText && (
-              <div className="flex items-baseline gap-2 border-t border-slate-800/80 pt-1.5 text-[11px]">
-                <span className="shrink-0 font-medium text-slate-400">Melhor linha:</span>
-                <span className="min-w-0 break-words font-mono text-emerald-300/90">
-                  {pvPreviewText}
-                </span>
+                <div className="flex items-center gap-2 font-mono text-xs">
+                  {currentMove.winPercentLoss > 0 && (
+                    <span className="text-slate-400">
+                      −{currentMove.winPercentLoss.toFixed(1)}%
+                    </span>
+                  )}
+                  <span className="rounded-md bg-slate-950 px-2 py-0.5 font-semibold text-slate-200 ring-1 ring-slate-800">
+                    {formatEngineScore(currentEval)}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Linha interativa de continuação (botão "Ver melhor linha" + chips clicáveis) */}
+            {canExplorePv && pvTokens.length > 0 && (
+              <div className="flex flex-col gap-1.5 border-t border-slate-800/80 pt-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {!isExploringPv ? (
+                    <button
+                      type="button"
+                      onClick={() => onStartPv()}
+                      className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                        isCriticalMove
+                          ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/50 hover:bg-emerald-500/30 hover:text-white'
+                          : 'bg-slate-800/90 text-slate-200 ring-1 ring-slate-700 hover:bg-emerald-500/15 hover:text-emerald-200 hover:ring-emerald-500/40'
+                      }`}
+                    >
+                      <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+                      Ver melhor linha
+                    </button>
+                  ) : (
+                    <span className="shrink-0 text-[11px] font-medium text-emerald-300/85">
+                      Continuação:
+                    </span>
+                  )}
+
+                  <div
+                    className="flex min-w-0 flex-wrap items-center gap-1"
+                    role="group"
+                    aria-label="Lances da melhor continuação"
+                  >
+                    {pvTokens.map((token) => {
+                      const isActiveChip = isExploringPv && pvStepIndex === token.index;
+                      const isPastChip =
+                        isExploringPv && pvStepIndex !== null && token.index < pvStepIndex;
+
+                      return (
+                        <button
+                          key={`${token.index}-${token.san}`}
+                          type="button"
+                          onClick={() =>
+                            isExploringPv
+                              ? onSelectPvStep(token.index)
+                              : onStartPv(token.index)
+                          }
+                          aria-pressed={isActiveChip}
+                          className={`cursor-pointer rounded-md px-1.5 py-0.5 font-mono text-[11px] transition ${
+                            isActiveChip
+                              ? 'bg-emerald-500/30 font-bold text-white ring-1 ring-emerald-400/80'
+                              : isPastChip
+                                ? 'bg-slate-800/75 text-slate-300 hover:bg-slate-800 hover:text-white'
+                                : 'bg-slate-950/75 text-emerald-300/90 ring-1 ring-slate-800/90 hover:bg-emerald-500/15 hover:text-emerald-200 hover:ring-emerald-500/40'
+                          }`}
+                        >
+                          {token.prefix && (
+                            <span className="mr-0.5 text-slate-400">{token.prefix}</span>
+                          )}
+                          {token.san}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             )}
           </>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-slate-400">
-              Posição inicial • use <kbd className="rounded border border-slate-700 bg-slate-800 px-1 text-[10px] text-slate-300">←</kbd>{' '}
-              <kbd className="rounded border border-slate-700 bg-slate-800 px-1 text-[10px] text-slate-300">→</kbd> ou clique no gráfico para navegar
+              Posição inicial • use{' '}
+              <kbd className="rounded border border-slate-700 bg-slate-800 px-1 text-[10px] text-slate-300">
+                ←
+              </kbd>{' '}
+              <kbd className="rounded border border-slate-700 bg-slate-800 px-1 text-[10px] text-slate-300">
+                →
+              </kbd>{' '}
+              ou clique no gráfico para navegar
             </span>
             <span className="rounded-md bg-slate-950 px-2 py-0.5 font-mono font-semibold text-slate-200 ring-1 ring-slate-800">
               {formatEngineScore(currentEval)}

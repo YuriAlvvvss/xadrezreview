@@ -5,6 +5,7 @@ interface EvalBarProps {
   evalScore: EngineScore;
   whiteWinPercent: number;
   orientation: 'white' | 'black';
+  isPvPreview?: boolean;
 }
 
 function formatEvalBarLabel(score: EngineScore): string {
@@ -24,7 +25,12 @@ function formatEvalBarLabel(score: EngineScore): string {
   }
 }
 
-export function EvalBar({ evalScore, whiteWinPercent, orientation }: EvalBarProps) {
+export function EvalBar({
+  evalScore,
+  whiteWinPercent,
+  orientation,
+  isPvPreview = false,
+}: EvalBarProps) {
   const safeWhitePct = clamp(whiteWinPercent, 0, 100);
   const isWhiteAhead = safeWhitePct >= 50;
 
@@ -41,11 +47,23 @@ export function EvalBar({ evalScore, whiteWinPercent, orientation }: EvalBarProp
   const barLabel = formatEvalBarLabel(evalScore);
   const fullScore = formatEngineScore(evalScore);
 
+  const tooltipText = isPvPreview
+    ? `Avaliação esperada da melhor linha: ${fullScore} (${safeWhitePct.toFixed(1)}% Brancas)`
+    : `Avaliação: ${fullScore} (${safeWhitePct.toFixed(1)}% Brancas)`;
+
+  const ariaText = isPvPreview
+    ? `Avaliação esperada da melhor linha: ${fullScore}`
+    : `Barra de avaliação: ${fullScore}`;
+
   return (
     <div
-      className="relative flex w-7 shrink-0 flex-col overflow-hidden rounded-lg border border-slate-700/80 bg-[#1e2530] select-none sm:w-8"
-      title={`Avaliação: ${fullScore} (${safeWhitePct.toFixed(1)}% Brancas)`}
-      aria-label={`Barra de avaliação: ${fullScore}`}
+      className={`relative flex w-7 shrink-0 flex-col overflow-hidden rounded-lg border bg-[#1e2530] select-none transition-colors sm:w-8 ${
+        isPvPreview
+          ? 'border-emerald-400/75 ring-1 ring-emerald-500/30'
+          : 'border-slate-700/80'
+      }`}
+      title={tooltipText}
+      aria-label={ariaText}
     >
       {/* Preenchimento claro representando a vantagem das Brancas */}
       <div
@@ -55,6 +73,14 @@ export function EvalBar({ evalScore, whiteWinPercent, orientation }: EvalBarProp
 
       {/* Linha sutil de igualdade (50%) */}
       <div className="pointer-events-none absolute inset-x-0 top-1/2 z-10 h-px -translate-y-1/2 bg-slate-500/45" />
+
+      {/* Indicador discreto de avaliação projetada no modo PV */}
+      {isPvPreview && (
+        <span
+          className="pointer-events-none absolute left-1/2 top-1/2 z-20 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-400 ring-2 ring-slate-950/80"
+          aria-hidden="true"
+        />
+      )}
 
       {/* Rótulo numérico posicionado na ponta com vantagem */}
       <span

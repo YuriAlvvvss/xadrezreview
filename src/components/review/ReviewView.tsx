@@ -1,5 +1,10 @@
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, BookOpen, ExternalLink, Keyboard } from 'lucide-react';
+import {
+  buildPvSteps,
+  projectPvStepEvaluation,
+  type PvStep,
+} from '../../core/pvLine';
 import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation';
 import type { GameAnalysis, GameSummary, OpeningInfo } from '../../types/chess';
 import { BoardPanel } from './BoardPanel';
@@ -32,6 +37,11 @@ interface ReviewViewProps {
   onNewAnalysis: () => void;
 }
 
+interface PvExplorationState {
+  anchorPly: number;
+  stepIndex: number;
+}
+
 function getInitialOrientation(game: GameSummary): 'white' | 'black' {
   const searched = game.importedForUsername?.trim().toLowerCase();
   if (!searched) return 'white';
@@ -50,27 +60,132 @@ export function ReviewView({
   const [orientation, setOrientation] = useState<'white' | 'black'>(() =>
     getInitialOrientation(analysis.game),
   );
+  const [pvState, setPvState] = useState<PvExplorationState | null>(null);
+
+  // Garante reset limpo do modo de continuação sempre que a análise mudar
+  useEffect(() => {
+    setPvState(null);
+  }, [analysis]);
 
   const totalPlies = analysis.moves.length;
+  const currentMove = currentPly > 0 ? analysis.moves[currentPly - 1] ?? null : null;
+
+  const anchorMove =
+    pvState !== null ? analysis.moves[pvState.anchorPly - 1] ?? null : currentMove;
+
+  const pvSteps = useMemo<PvStep[]>(() => {
+    if (!anchorMove || anchorMove.pvUci.length === 0) {
+      return [];
+    }
+    return buildPvSteps(anchorMove.fenBefore, anchorMove.pvUci);
+  }, [anchorMove]);
+
+  const canExplorePv = useMemo(() => {
+    if (!currentMove || pvSteps.length === 0) return false;
+    const playedEqualsTopPv =
+      currentMove.uci.toLowerCase() === pvSteps[0].uci.toLowerCase();
+    return !playedEqualsTopPv || pvSteps.length > 1;
+  }, [currentMove, pvSteps]);
+
+  const isExploringPv =
+    pvState !== null && pvState.anchorPly === currentPly && pvSteps.length > 0;
+
+  const clampedPvStepIndex = isExploringPv
+    ? Math.max(0, Math.min(pvSteps.length - 1, pvState.stepIndex))
+    : null;
+
+  const activePvStep =
+    clampedPvStepIndex !== null ? pvSteps[clampedPvStepIndex] ?? null : null;
+
+  const handleExitPv = useCallback(() => {
+    setPvState(null);
+  }, []);
 
   const handleSelectPly = useCallback(
     (ply: number) => {
       const clamped = Math.max(0, Math.min(totalPlies, ply));
+      setPvState(null);
       setCurrentPly(clamped);
     },
     [totalPlies],
   );
 
-  const handleFirst = useCallback(() => setCurrentPly(0), []);
-  const handlePrev = useCallback(
-    () => setCurrentPly((prev) => Math.max(0, prev - 1)),
-    [],
+  const handleStartPv = useCallback(
+    (initialStepIndex?: number) => {
+      if (!currentMove || pvSteps.length === 0) return;
+
+      let targetIndex: number;
+      if (typeof initialStepIndex === 'number') {
+        targetIndex = Math.max(0, Math.min(pvSteps.length - 1, initialStepIndex));
+      } else {
+        const playedEqualsTopPv =
+          currentMove.uci.toLowerCase() === pvSteps[0].uci.toLowerCase();
+        if (playedEqualsTopPv) {
+          if (pvSteps.length <= 1) return;
+          targetIndex = 1;
+        } else {
+          targetIndex = 0;
+        }
+      }
+
+      setPvState({
+        anchorPly: currentMove.ply,
+        stepIndex: targetIndex,
+      });
+    },
+    [currentMove, pvSteps],
   );
-  const handleNext = useCallback(
-    () => setCurrentPly((prev) => Math.min(totalPlies, prev + 1)),
-    [totalPlies],
+
+  const handleSelectPvStep = useCallback(
+    (stepIndex: number) => {
+      if (!currentMove || pvSteps.length === 0) return;
+      const clamped = Math.max(0, Math.min(pvSteps.length - 1, stepIndex));
+      setPvState({
+        anchorPly: currentMove.ply,
+        stepIndex: clamped,
+      });
+    },
+    [currentMove, pvSteps],
   );
-  const handleLast = useCallback(() => setCurrentPly(totalPlies), [totalPlies]);
+
+  const handleFirst = useCallback(() => {
+    if (isExploringPv) {
+      setPvState((prev) => (prev ? { ...prev, stepIndex: 0 } : null));
+      return;
+    }
+    setCurrentPly(0);
+  }, [isExploringPv]);
+
+  const handlePrev = useCallback(() => {
+    if (isExploringPv) {
+      setPvState((prev) =>
+        prev ? { ...prev, stepIndex: Math.max(0, prev.stepIndex - 1) } : null,
+      );
+      return;
+    }
+    setCurrentPly((prev) => Math.max(0, prev - 1));
+  }, [isExploringPv]);
+
+  const handleNext = useCallback(() => {
+    if (isExploringPv) {
+      const maxIndex = Math.max(0, pvSteps.length - 1);
+      setPvState((prev) =>
+        prev ? { ...prev, stepIndex: Math.min(maxIndex, prev.stepIndex + 1) } : null,
+      );
+      return;
+    }
+    setCurrentPly((prev) => Math.min(totalPlies, prev + 1));
+  }, [isExploringPv, pvSteps.length, totalPlies]);
+
+  const handleLast = useCallback(() => {
+    if (isExploringPv) {
+      const maxIndex = Math.max(0, pvSteps.length - 1);
+      setPvState((prev) => (prev ? { ...prev, stepIndex: maxIndex } : null));
+      return;
+    }
+    setCurrentPly(totalPlies);
+  }, [isExploringPv, pvSteps.length, totalPlies]);
+
   const handleFlip = useCallback(
     () => setOrientation((prev) => (prev === 'white' ? 'black' : 'white')),
     [],
@@ -83,14 +198,42 @@ export function ReviewView({
     onNext: handleNext,
     onLast: handleLast,
     onFlip: handleFlip,
+    onEscape: isExploringPv ? handleExitPv : undefined,
   });
 
-  const currentMove = currentPly > 0 ? analysis.moves[currentPly - 1] ?? null : null;
   const currentFen = currentMove ? currentMove.fenAfter : analysis.initialFen;
   const currentEval = currentMove ? currentMove.evalAfter : analysis.initialEval;
   const currentWhiteWinPercent = currentMove
     ? currentMove.whiteWinPercentAfter
     : analysis.initialWhiteWinPercent;
+
+  const displayedFen = activePvStep ? activePvStep.fenAfter : currentFen;
+
+  const { displayedEval, displayedWhiteWinPercent } = useMemo(() => {
+    if (isExploringPv && anchorMove && clampedPvStepIndex !== null) {
+      const projected = projectPvStepEvaluation(
+        anchorMove.evalBefore,
+        pvSteps,
+        clampedPvStepIndex,
+      );
+      return {
+        displayedEval: projected.evalScore,
+        displayedWhiteWinPercent: projected.whiteWinPercent,
+      };
+    }
+
+    return {
+      displayedEval: currentEval,
+      displayedWhiteWinPercent: currentWhiteWinPercent,
+    };
+  }, [
+    isExploringPv,
+    anchorMove,
+    clampedPvStepIndex,
+    pvSteps,
+    currentEval,
+    currentWhiteWinPercent,
+  ]);
 
   const displayedOpening = useMemo<OpeningInfo | undefined>(() => {
     if (currentMove?.opening) {
@@ -106,6 +249,10 @@ export function ReviewView({
     }),
     [analysis.moves],
   );
+
+  const navCurrentIndex = isExploringPv ? (clampedPvStepIndex ?? 0) : currentPly;
+  const navMaxIndex = isExploringPv ? Math.max(0, pvSteps.length - 1) : totalPlies;
+  const navMode = isExploringPv ? 'pv' : 'game';
 
   const { game } = analysis;
 
@@ -153,8 +300,15 @@ export function ReviewView({
                 <kbd className="rounded bg-slate-800 px-1 text-slate-200">←</kbd>{' '}
                 <kbd className="rounded bg-slate-800 px-1 text-slate-200">→</kbd>{' '}
                 <kbd className="rounded bg-slate-800 px-1 text-slate-200">↑</kbd>{' '}
-                <kbd className="rounded bg-slate-800 px-1 text-slate-200">↓</kbd> lances •{' '}
+                <kbd className="rounded bg-slate-800 px-1 text-slate-200">↓</kbd>{' '}
+                {isExploringPv ? 'continuação' : 'lances'} •{' '}
                 <kbd className="rounded bg-slate-800 px-1 text-slate-200">F</kbd> virar
+                {isExploringPv && (
+                  <>
+                    {' '}
+                    • <kbd className="rounded bg-emerald-950 px-1 text-emerald-200 ring-1 ring-emerald-500/40">Esc</kbd> voltar
+                  </>
+                )}
               </span>
             </div>
 
@@ -194,25 +348,33 @@ export function ReviewView({
         {/* Coluna do Tabuleiro */}
         <div className="mx-auto flex w-full max-w-[540px] flex-col gap-3 lg:max-w-[min(100%,calc(100vh-275px),580px)]">
           <BoardPanel
-            fen={currentFen}
+            fen={displayedFen}
             orientation={orientation}
             currentPly={currentPly}
             currentMove={currentMove}
-            currentEval={currentEval}
-            currentWhiteWinPercent={currentWhiteWinPercent}
+            currentEval={displayedEval}
+            currentWhiteWinPercent={displayedWhiteWinPercent}
             whitePlayer={game.white}
             blackPlayer={game.black}
             whiteAccuracy={analysis.white.accuracy}
             blackAccuracy={analysis.black.accuracy}
             whiteHasMoves={whiteHasMoves}
             blackHasMoves={blackHasMoves}
+            pvSteps={pvSteps}
+            isExploringPv={isExploringPv}
+            pvStepIndex={clampedPvStepIndex}
+            canExplorePv={canExplorePv}
+            onStartPv={handleStartPv}
+            onSelectPvStep={handleSelectPvStep}
+            onExitPv={handleExitPv}
           />
 
           {/* Controles imediatamente abaixo do tabuleiro no mobile/tablet */}
           <div className="lg:hidden">
             <NavigationControls
-              currentPly={currentPly}
-              totalPlies={totalPlies}
+              currentPly={navCurrentIndex}
+              totalPlies={navMaxIndex}
+              mode={navMode}
               onFirst={handleFirst}
               onPrev={handlePrev}
               onNext={handleNext}
@@ -242,14 +404,16 @@ export function ReviewView({
           <MoveList
             moves={analysis.moves}
             currentPly={currentPly}
+            isExploringPv={isExploringPv}
             onSelectPly={handleSelectPly}
           />
 
           {/* Controles ancorados na base do painel no desktop */}
           <div className="hidden lg:block">
             <NavigationControls
-              currentPly={currentPly}
-              totalPlies={totalPlies}
+              currentPly={navCurrentIndex}
+              totalPlies={navMaxIndex}
+              mode={navMode}
               onFirst={handleFirst}
               onPrev={handlePrev}
               onNext={handleNext}
