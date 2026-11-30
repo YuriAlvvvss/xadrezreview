@@ -58,7 +58,7 @@ export function EvalBar({
 
   return (
     <div
-      className={`relative flex w-6 shrink-0 flex-col overflow-hidden rounded-[6px] border bg-[#262421] select-none transition-colors sm:w-7 lg:h-[var(--board-size)] ${
+      className={`relative flex w-7 shrink-0 flex-col overflow-hidden rounded-[6px] border bg-[#262421] select-none transition-colors sm:w-8 lg:h-[var(--board-size)] ${
         isPvPreview
           ? 'border-emerald-400/75 ring-1 ring-emerald-500/30'
           : 'border-white/[0.1]'
@@ -85,7 +85,7 @@ export function EvalBar({
 
       {/* Rótulo numérico posicionado na ponta com vantagem */}
       <span
-        className={`pointer-events-none absolute inset-x-0 z-20 px-0.5 text-center font-mono text-[9px] font-bold leading-none tracking-tight tabular-nums sm:text-[10px] ${
+        className={`pointer-events-none absolute inset-x-0 z-20 px-0.5 text-center font-mono text-[9.5px] font-bold leading-none tracking-tighter tabular-nums sm:text-[10px] ${
           labelAtTop ? 'top-1.5' : 'bottom-1.5'
         } ${labelColorClass}`}
       >

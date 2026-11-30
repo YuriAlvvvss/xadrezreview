@@ -156,7 +156,7 @@ export function EvalChart({
 
   return (
     <div
-      className="shrink-0 border-b border-white/[0.08] px-3 py-2"
+      className="shrink-0 border-b border-white/[0.08] px-3 py-1.5"
       title="Clique em qualquer ponto do gráfico para saltar ao lance"
     >
       {/* Container com altura fixa explícita para o ResponsiveContainer do Recharts v3 */}

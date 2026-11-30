@@ -220,7 +220,7 @@ export function BoardPanel({
   const activeTurnColor = activePvStep ? activePvStep.color : currentMove?.color;
 
   return (
-    <div className="flex w-full flex-col gap-2 lg:w-[calc(var(--board-size)+34px)] lg:shrink-0">
+    <div className="flex w-full flex-col gap-2 lg:w-[calc(var(--board-size)+38px)] lg:shrink-0">
       {/* Faixa do jogador superior */}
       <PlayerBar
         player={topPlayer}

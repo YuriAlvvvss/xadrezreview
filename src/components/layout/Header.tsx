@@ -34,6 +34,12 @@ interface HeaderProps {
   onToggleSound: () => void;
 }
 
+function formatTimeControlLabel(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  return trimmed.charAt(0).toLocaleUpperCase('pt-BR') + trimmed.slice(1);
+}
+
 function BoardThemeSwatch({
   light,
   dark,
@@ -135,16 +141,9 @@ export function Header({
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 ring-1 ring-emerald-500/35">
             <Crown className="h-4 w-4 text-emerald-400" />
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="text-sm font-bold tracking-tight text-[#f3f1ed] sm:text-[15px]">
-              XadrezReview
-            </span>
-            {!isReview && (
-              <span className="hidden rounded bg-emerald-500/12 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-300 ring-1 ring-emerald-500/25 sm:inline-block">
-                Beta
-              </span>
-            )}
-          </div>
+          <span className="text-sm font-bold tracking-tight text-[#f3f1ed] sm:text-[15px]">
+            XadrezReview
+          </span>
         </button>
 
         {/* Centro (apenas no modo revisão em telas médias/grandes): Abertura + Controle de Tempo */}
@@ -171,7 +170,7 @@ export function Header({
                 title="Controle de tempo"
               >
                 <Clock className="h-3 w-3 text-[#7d7870]" aria-hidden="true" />
-                {reviewMeta.timeControl}
+                {formatTimeControlLabel(reviewMeta.timeControl)}
               </span>
             )}
 

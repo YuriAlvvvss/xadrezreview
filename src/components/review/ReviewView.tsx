@@ -23,7 +23,7 @@ const EvalChart = lazy(() =>
 
 function EvalChartSkeleton({ height }: { height: number }) {
   return (
-    <div className="shrink-0 border-b border-white/[0.08] px-3 py-2">
+    <div className="shrink-0 border-b border-white/[0.08] px-3 py-1.5">
       <div
         className="w-full animate-pulse rounded-lg bg-[#1a1916] ring-1 ring-white/[0.06]"
         style={{ height }}
@@ -332,7 +332,7 @@ export function ReviewView({
   const navCurrentIndex = isExploringPv ? (clampedPvStepIndex ?? 0) : currentPly;
   const navMaxIndex = isExploringPv ? Math.max(0, pvSteps.length - 1) : totalPlies;
   const navMode = isExploringPv ? 'pv' : 'game';
-  const chartHeight = activeTab === 'summary' ? 88 : 84;
+  const chartHeight = activeTab === 'summary' ? 76 : 82;
 
   const { game } = analysis;
 
