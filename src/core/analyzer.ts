@@ -12,6 +12,11 @@ import type {
   OpeningInfo,
 } from '../types/chess';
 import { computeMoveAccuracy, computePlayerAccuracy } from './accuracy';
+import {
+  BRILLIANT_MULTIPV_DEPTH_CAP,
+  evaluateBrilliantCandidateWithMultiPv,
+  selectBrilliantCandidates,
+} from './brilliant';
 import { classifyMove, countClassifications } from './classifier';
 import { computeWinPercentLoss, scoreToWhiteWinPercent } from './evaluation';
 import { loadOpeningBook, toPositionKey, type OpeningBook } from './openingBook';
@@ -28,6 +33,12 @@ export interface PositionEvaluator {
     depth: number,
     signal?: AbortSignal,
   ) => Promise<PositionEvaluation>;
+  evaluatePositionMultiPv?: (
+    fen: string,
+    depth: number,
+    multiPv: number,
+    signal?: AbortSignal,
+  ) => Promise<PositionEvaluation[]>;
   getEngineName: () => string | null;
 }
 
@@ -251,6 +262,49 @@ export async function analyzeGame(
         opening: lastOpening,
       };
     });
+
+    // Fase seletiva de Brilhantes (!!): aplica MultiPV = 2 apenas aos poucos candidatos filtrados
+    if (evaluator.evaluatePositionMultiPv) {
+      const brilliantCandidates = selectBrilliantCandidates(moves);
+
+      if (brilliantCandidates.length > 0) {
+        onProgress?.({
+          phase: 'finalizing',
+          currentPly: totalPlies,
+          totalPlies,
+          detail: 'Verificando lances brilhantes...',
+        });
+
+        const multiPvDepth = Math.min(depth, BRILLIANT_MULTIPV_DEPTH_CAP);
+
+        for (const candidate of brilliantCandidates) {
+          if (signal?.aborted) {
+            throw new AnalysisCancelledError();
+          }
+
+          const targetMove = moves[candidate.moveIndex];
+          const multiPvLines = await evaluator.evaluatePositionMultiPv(
+            targetMove.fenBefore,
+            multiPvDepth,
+            2,
+            signal,
+          );
+
+          const verification = evaluateBrilliantCandidateWithMultiPv(targetMove, multiPvLines);
+
+          if (verification.secondBestEval) {
+            targetMove.secondBestEval = verification.secondBestEval;
+          }
+
+          if (verification.isBrilliant) {
+            targetMove.classification = 'brilliant';
+            targetMove.isBrilliant = true;
+            targetMove.winPercentLoss = 0;
+            targetMove.moveAccuracy = 100;
+          }
+        }
+      }
+    }
 
     const fallbackOpening: OpeningInfo | undefined = game.openingName
       ? {

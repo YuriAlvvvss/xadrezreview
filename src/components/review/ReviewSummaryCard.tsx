@@ -51,28 +51,28 @@ export function ReviewSummaryCard({
 
         {/* Precisão (%) lado a lado */}
         <div className="mt-1 grid grid-cols-2 gap-2">
-          <div className="rounded-lg bg-[#1a1916] px-2.5 py-1 text-center ring-1 ring-white/[0.06]">
+          <div className="rounded-lg bg-[#1a1916] px-2.5 py-0.5 text-center ring-1 ring-white/[0.06]">
             <div className="flex items-center justify-center gap-1.5 text-[11px] leading-tight text-[#b5b0a6]">
               <span className="h-2 w-2 shrink-0 rounded-[2px] border border-white/35 bg-[#f3f1ed]" />
               <span className="truncate font-medium text-[#f3f1ed]">{game.white.username}</span>
             </div>
-            <p className="font-mono text-base font-extrabold leading-snug tabular-nums text-[#f3f1ed] sm:text-[17px]">
+            <p className="font-mono text-[15px] font-extrabold leading-snug tabular-nums text-[#f3f1ed] sm:text-base">
               {whiteHasMoves ? `${white.accuracy.toFixed(1)}%` : '—'}
             </p>
           </div>
 
-          <div className="rounded-lg bg-[#1a1916] px-2.5 py-1 text-center ring-1 ring-white/[0.06]">
+          <div className="rounded-lg bg-[#1a1916] px-2.5 py-0.5 text-center ring-1 ring-white/[0.06]">
             <div className="flex items-center justify-center gap-1.5 text-[11px] leading-tight text-[#b5b0a6]">
               <span className="h-2 w-2 shrink-0 rounded-[2px] border border-white/25 bg-[#161512]" />
               <span className="truncate font-medium text-[#f3f1ed]">{game.black.username}</span>
             </div>
-            <p className="font-mono text-base font-extrabold leading-snug tabular-nums text-[#f3f1ed] sm:text-[17px]">
+            <p className="font-mono text-[15px] font-extrabold leading-snug tabular-nums text-[#f3f1ed] sm:text-base">
               {blackHasMoves ? `${black.accuracy.toFixed(1)}%` : '—'}
             </p>
           </div>
         </div>
 
-        {/* Tabela enxuta das 7 classificações com ícones alinhados em coluna vertical fixa */}
+        {/* Tabela enxuta das 8 classificações com ícones alinhados em coluna vertical fixa */}
         <div className="mt-1 overflow-hidden rounded-lg bg-[#1a1916]/85 ring-1 ring-white/[0.06]">
           <div className="divide-y divide-white/[0.05]">
             {CLASSIFICATION_ORDER.map((key) => {
@@ -82,7 +82,7 @@ export function ReviewSummaryCard({
               return (
                 <div
                   key={key}
-                  className="grid grid-cols-[2.25rem_1fr_2.25rem] items-center px-3 py-[2px] text-[11.5px] leading-tight"
+                  className="grid grid-cols-[2.25rem_1fr_2.25rem] items-center px-3 py-[1.5px] text-[11px] leading-[17px]"
                 >
                   <span
                     className={`font-mono font-bold tabular-nums ${

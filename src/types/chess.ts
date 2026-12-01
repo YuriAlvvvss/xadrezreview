@@ -9,6 +9,7 @@ export type GameResult = '1-0' | '0-1' | '1/2-1/2' | '*';
 export type TimeClass = 'bullet' | 'blitz' | 'rapid' | 'classical' | 'daily' | 'unknown';
 
 export type MoveClassification =
+  | 'brilliant'  // Brilhante (!!)
   | 'book'       // Livro
   | 'best'       // Melhor
   | 'excellent'  // Excelente
@@ -16,7 +17,6 @@ export type MoveClassification =
   | 'inaccuracy' // Imprecisão
   | 'mistake'    // Erro
   | 'blunder';   // Capivara
-  // Fase futura: | 'brilliant' (Fase 3)
 
 /**
  * Avaliação da engine sempre normalizada na perspectiva absoluta das Brancas:
@@ -120,6 +120,8 @@ export interface AnalysisProgress {
   currentPly: number;
   totalPlies: number;
   phase: 'loading-engine' | 'analyzing' | 'finalizing';
+  /** Detalhe opcional da etapa atual (ex.: "Verificando lances brilhantes...") */
+  detail?: string;
 }
 
 export interface ParsedMove {

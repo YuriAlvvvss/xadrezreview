@@ -19,6 +19,7 @@ export interface ClassificationMeta {
 }
 
 export const CLASSIFICATION_ORDER: MoveClassification[] = [
+  'brilliant',
   'book',
   'best',
   'excellent',
@@ -36,6 +37,16 @@ export const CLASSIFICATION_ORDER: MoveClassification[] = [
 export const BOOK_MAX_WIN_PERCENT_LOSS = 20;
 
 export const CLASSIFICATION_META: Record<MoveClassification, ClassificationMeta> = {
+  brilliant: {
+    key: 'brilliant',
+    label: 'Brilhante',
+    shortLabel: 'Brilhante',
+    color: '#06b6d4',
+    textClass: 'text-cyan-400',
+    badgeClass: 'bg-cyan-500/15 text-cyan-300 ring-1 ring-cyan-400/45',
+    dotClass: 'bg-cyan-400',
+    showBestMoveArrow: false,
+  },
   book: {
     key: 'book',
     label: 'Livro',
@@ -197,6 +208,7 @@ export function classifyMove(input: ClassifyMoveInput): ClassifyMoveOutput {
 
 export function createEmptyClassificationCounts(): ClassificationCounts {
   return {
+    brilliant: 0,
     book: 0,
     best: 0,
     excellent: 0,

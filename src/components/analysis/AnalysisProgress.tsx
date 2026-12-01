@@ -41,7 +41,7 @@ export function AnalysisProgress({
     phase === 'loading-engine'
       ? 'Inicializando Stockfish 19 WASM...'
       : phase === 'finalizing'
-        ? 'Calculando precisão e classificações...'
+        ? (progress?.detail ?? 'Calculando precisão e classificações...')
         : totalPlies > 0
           ? `Analisando lance ${currentPly} de ${totalPlies}`
           : 'Preparando posições da partida...';

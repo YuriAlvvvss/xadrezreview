@@ -45,6 +45,11 @@ export const BOARD_THEMES: Record<BoardThemeId, BoardTheme> = {
     pvHighlightFrom: 'rgba(14, 165, 233, 0.30)',
     pvHighlightTo: 'rgba(6, 182, 212, 0.48)',
     classificationHighlightOverrides: {
+      // Ciano luminoso: alto contraste sobre #769656 e #eeeed2
+      brilliant: {
+        from: 'rgba(6, 182, 212, 0.34)',
+        to: 'rgba(6, 182, 212, 0.56)',
+      },
       // Menta/lima claros: legíveis sobre #769656 e #eeeed2 e distintos do amarelo
       // âmbar de Imprecisão (#facc15) para não confundir lances bons com imprecisos.
       best: {
@@ -69,6 +74,10 @@ export const BOARD_THEMES: Record<BoardThemeId, BoardTheme> = {
     pvHighlightFrom: 'rgba(16, 185, 129, 0.30)',
     pvHighlightTo: 'rgba(13, 148, 136, 0.48)',
     classificationHighlightOverrides: {
+      brilliant: {
+        from: 'rgba(6, 182, 212, 0.32)',
+        to: 'rgba(6, 182, 212, 0.54)',
+      },
       book: {
         from: 'rgba(217, 174, 95, 0.34)',
         to: 'rgba(217, 174, 95, 0.54)',
@@ -86,6 +95,13 @@ export const BOARD_THEMES: Record<BoardThemeId, BoardTheme> = {
     pvArrowColor: 'rgba(45, 212, 191, 0.80)',
     pvHighlightFrom: 'rgba(16, 185, 129, 0.28)',
     pvHighlightTo: 'rgba(20, 184, 166, 0.46)',
+    classificationHighlightOverrides: {
+      // Ciano mais brilhante para sobressair claramente sobre a ardósia #6c8396
+      brilliant: {
+        from: 'rgba(34, 211, 238, 0.36)',
+        to: 'rgba(6, 182, 212, 0.58)',
+      },
+    },
   },
 };
 

@@ -10,8 +10,11 @@ import type {
   GameSummary,
 } from '../types/chess';
 
-const ANALYSIS_CACHE_KEY = 'xadrezreview:last-analysis:v2';
-const LEGACY_ANALYSIS_CACHE_KEYS = ['xadrezreview:last-analysis:v1'];
+const ANALYSIS_CACHE_KEY = 'xadrezreview:last-analysis:v3';
+const LEGACY_ANALYSIS_CACHE_KEYS = [
+  'xadrezreview:last-analysis:v1',
+  'xadrezreview:last-analysis:v2',
+];
 
 export type AnalysisStatus = 'idle' | 'analyzing' | 'completed' | 'error';
 
@@ -46,6 +49,8 @@ function isValidCachedAnalysis(data: unknown): data is GameAnalysis {
       Boolean(move) &&
       typeof move.classification === 'string' &&
       move.classification in CLASSIFICATION_META &&
+      (move.isBrilliant === undefined || typeof move.isBrilliant === 'boolean') &&
+      (move.coachExplanation === undefined || typeof move.coachExplanation === 'string') &&
       Array.isArray(move.pvUci) &&
       Array.isArray(move.pvSan) &&
       move.pvSan.length === move.pvUci.length &&

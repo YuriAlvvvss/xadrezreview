@@ -479,7 +479,7 @@ export function ReviewView({
   const navCurrentIndex = isExploringPv ? (clampedPvStepIndex ?? 0) : currentPly;
   const navMaxIndex = isExploringPv ? Math.max(0, pvSteps.length - 1) : totalPlies;
   const navMode = isExploringPv ? 'pv' : 'game';
-  const chartHeight = activeTab === 'summary' ? 76 : 82;
+  const chartHeight = activeTab === 'summary' ? 68 : 82;
 
   const { game } = analysis;
 

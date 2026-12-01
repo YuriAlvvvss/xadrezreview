@@ -22,6 +22,19 @@ export interface ParsedBestMove {
   ponderUci?: string;
 }
 
+export interface MultiPvLineState {
+  snapshot: UciEvalSnapshot | null;
+  longestPvByFirstMove: Map<string, string[]>;
+}
+
+export interface ResolvedMultiPvLine {
+  multipv: number;
+  score: EngineScore;
+  bestMoveUci: string;
+  pvUci: string[];
+  depth: number;
+}
+
 export const MAX_PV_LENGTH = 8;
 
 const UCI_MOVE_REGEX = /^[a-h][1-8][a-h][1-8][qrbn]?$/i;
@@ -116,17 +129,14 @@ export function parseUciInfoLine(line: string): ParsedUciInfo | null {
 }
 
 /**
- * Decide se a nova linha `info` deve atualizar o melhor snapshot acumulado.
+ * Atualiza o snapshot de avaliação de uma única linha (independentemente do índice `multipv`).
  * Regra crítica: uma avaliação `upperbound`/`lowerbound` NUNCA sobrescreve uma
  * avaliação exata mais recente.
  */
-export function mergeUciEvalSnapshot(
+export function mergeUciEvalSnapshotForLine(
   current: UciEvalSnapshot | null,
   incoming: ParsedUciInfo,
 ): UciEvalSnapshot | null {
-  // Na Fase 1 consideramos apenas a linha principal (MultiPV 1)
-  if (incoming.multipv !== 1) return current;
-
   const incomingExact = !incoming.isBound;
 
   if (!current) {
@@ -169,6 +179,17 @@ export function mergeUciEvalSnapshot(
   return current;
 }
 
+/**
+ * Decide se a nova linha `info` deve atualizar o melhor snapshot acumulado (MultiPV 1).
+ */
+export function mergeUciEvalSnapshot(
+  current: UciEvalSnapshot | null,
+  incoming: ParsedUciInfo,
+): UciEvalSnapshot | null {
+  if (incoming.multipv !== 1) return current;
+  return mergeUciEvalSnapshotForLine(current, incoming);
+}
+
 function isPrefixOf(shorter: string[], longer: string[]): boolean {
   if (shorter.length > longer.length) return false;
   for (let i = 0; i < shorter.length; i++) {
@@ -177,16 +198,11 @@ function isPrefixOf(shorter: string[], longer: string[]): boolean {
   return true;
 }
 
-/**
- * Indexa a PV mais completa por primeiro lance UCI (`pv[0]`), ignorando linhas
- * `upperbound`/`lowerbound` incompletas para proteger contra cortes de Transposition Table
- * sem nunca misturar a continuação de um lance candidato anterior com outro `bestmove`.
- */
-export function updateLongestPvByFirstMove(
+function updateLongestPvCache(
   cache: Map<string, string[]>,
   incoming: ParsedUciInfo,
 ): void {
-  if (incoming.multipv !== 1 || incoming.isBound || incoming.pvUci.length === 0) {
+  if (incoming.isBound || incoming.pvUci.length === 0) {
     return;
   }
 
@@ -207,6 +223,111 @@ export function updateLongestPvByFirstMove(
   ) {
     cache.set(firstMove, candidate);
   }
+}
+
+/**
+ * Indexa a PV mais completa por primeiro lance UCI (`pv[0]`) na busca padrão (MultiPV 1),
+ * ignorando linhas `upperbound`/`lowerbound` incompletas para proteger contra cortes de TT
+ * sem nunca misturar a continuação de um lance candidato anterior com outro `bestmove`.
+ */
+export function updateLongestPvByFirstMove(
+  cache: Map<string, string[]>,
+  incoming: ParsedUciInfo,
+): void {
+  if (incoming.multipv !== 1) {
+    return;
+  }
+  updateLongestPvCache(cache, incoming);
+}
+
+/**
+ * Agrega linhas `info` em buscas `MultiPV >= 1`, mantendo snapshot e cache de PV por índice.
+ */
+export function updateMultiPvLineMap(
+  lines: Map<number, MultiPvLineState>,
+  incoming: ParsedUciInfo,
+  maxMultiPv: number,
+): void {
+  if (incoming.multipv < 1 || incoming.multipv > maxMultiPv) {
+    return;
+  }
+
+  let state = lines.get(incoming.multipv);
+  if (!state) {
+    state = {
+      snapshot: null,
+      longestPvByFirstMove: new Map<string, string[]>(),
+    };
+    lines.set(incoming.multipv, state);
+  }
+
+  state.snapshot = mergeUciEvalSnapshotForLine(state.snapshot, incoming);
+  updateLongestPvCache(state.longestPvByFirstMove, incoming);
+}
+
+/**
+ * Resolve as linhas finais de uma busca `MultiPV`, tratando com segurança posições com
+ * menos lances legais que `maxMultiPv` (ex.: quando o motor devolve apenas 1 linha).
+ */
+export function resolveMultiPvLines(
+  lines: ReadonlyMap<number, MultiPvLineState>,
+  bestMove: ParsedBestMove,
+  turn: PieceColor,
+  fallbackDepth: number,
+  maxMultiPv: number,
+): ResolvedMultiPvLine[] {
+  const resolved: ResolvedMultiPvLine[] = [];
+  const seenFirstMoves = new Set<string>();
+
+  for (let pvIndex = 1; pvIndex <= maxMultiPv; pvIndex++) {
+    const state = lines.get(pvIndex);
+    const snapshot = state?.snapshot ?? null;
+
+    const rawFirstMove =
+      pvIndex === 1
+        ? bestMove.bestMoveUci || snapshot?.pvUci[0] || ''
+        : snapshot?.pvUci[0] || '';
+    const cleanFirstMove = rawFirstMove.trim().toLowerCase();
+
+    if (!cleanFirstMove || !UCI_MOVE_REGEX.test(cleanFirstMove)) {
+      if (pvIndex === 1 && snapshot) {
+        resolved.push({
+          multipv: 1,
+          score: normalizeScoreToWhite(snapshot.scoreType, snapshot.scoreValue, turn),
+          bestMoveUci: '',
+          pvUci: [],
+          depth: snapshot.depth || fallbackDepth,
+        });
+      }
+      continue;
+    }
+
+    if (seenFirstMoves.has(cleanFirstMove)) {
+      continue;
+    }
+    seenFirstMoves.add(cleanFirstMove);
+
+    const score: EngineScore = snapshot
+      ? normalizeScoreToWhite(snapshot.scoreType, snapshot.scoreValue, turn)
+      : { type: 'cp', value: 0 };
+
+    const pvUci = resolveFinalPvUci(
+      cleanFirstMove,
+      pvIndex === 1 ? bestMove.ponderUci : undefined,
+      snapshot,
+      state?.longestPvByFirstMove ?? new Map<string, string[]>(),
+    );
+
+    resolved.push({
+      multipv: pvIndex,
+      score,
+      bestMoveUci: cleanFirstMove,
+      pvUci,
+      depth: snapshot?.depth || fallbackDepth,
+    });
+  }
+
+  return resolved;
 }
 
 /**

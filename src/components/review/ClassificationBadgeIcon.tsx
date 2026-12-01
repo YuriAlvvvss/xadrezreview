@@ -11,6 +11,11 @@ interface BadgeVisualConfig {
 }
 
 export const BADGE_VISUALS: Record<ClassificationBadgeKind, BadgeVisualConfig> = {
+  brilliant: {
+    bg: '#06b6d4',
+    fg: '#ffffff',
+    defaultLabel: 'Brilhante',
+  },
   book: {
     bg: '#a67c52',
     fg: '#ffffff',
@@ -90,9 +95,9 @@ interface ClassificationBadgeIconProps {
 }
 
 /**
- * Selo circular unificado para as 7 classificações em PT-BR (+ modo neutro 'engine'
- * para exploração de continuações). Reaproveitado no tabuleiro, lista de lances,
- * resumo da revisão, tooltip do gráfico e faixa de feedback.
+ * Selo circular unificado para as 8 classificações em PT-BR (incluindo Brilhante !!)
+ * + modo neutro 'engine' para exploração de continuações. Reaproveitado no tabuleiro,
+ * lista de lances, resumo da revisão, tooltip do gráfico e faixa de feedback.
  */
 export function ClassificationBadgeIcon({
   kind,
@@ -107,6 +112,15 @@ export function ClassificationBadgeIcon({
 
   const renderGlyph = () => {
     switch (kind) {
+      case 'brilliant':
+        return (
+          <span
+            className={`font-sans font-extrabold leading-none tracking-tighter select-none ${DOUBLE_SYMBOL_CLASSES[size]}`}
+            aria-hidden="true"
+          >
+            !!
+          </span>
+        );
       case 'book':
         return <BookOpen className={iconClass} strokeWidth={2.5} aria-hidden="true" />;
       case 'best':
