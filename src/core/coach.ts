@@ -459,8 +459,20 @@ function generateCoreExplanation(input: CoachMoveInput): string {
 export function generateCoachExplanation(input: CoachMoveInput): string {
   const core = generateCoreExplanation(input);
 
-  if (input.context === 'retry-failed' && input.isSameAsGameMove) {
-    return `Esse foi o mesmo lance da partida. ${core}`;
+  if (input.context === 'retry-failed') {
+    if (input.isSameAsGameMove) {
+      return `Esse foi o mesmo lance da partida. ${core}`;
+    }
+    if (input.classification === 'good') {
+      return `Lance jogável, mas ainda há uma opção mais precisa nesta posição. Tente encontrar a melhor continuação.`;
+    }
+    if (
+      input.classification === 'excellent' &&
+      isDelayedForcedMate(input.evalBefore, input.evalAfter, input.color)
+    ) {
+      return `Ainda mantém vantagem decisiva, mas existe um xeque-mate mais rápido! Tente encontrar a finalização direta.`;
+    }
+    return core;
   }
 
   if (input.context === 'retry-solved') {

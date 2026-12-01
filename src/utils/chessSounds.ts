@@ -17,7 +17,8 @@ export type ChessSoundKind =
   | 'promote'
   | 'check'
   | 'checkmate'
-  | 'error';
+  | 'error'
+  | 'success';
 
 const MASTER_VOLUME = 0.55;
 const COOLDOWN_MS = 50;
@@ -231,6 +232,11 @@ const RECIPES: Record<ChessSoundKind, SoundRecipe> = {
   error: (ctx, out, t) => {
     woodTap(ctx, out, t, MOVE_TAP);
     tone(ctx, out, t + 0.03, 311.13, 0.24, 0.11, 'sine', 185);
+  },
+  success: (ctx, out, t) => {
+    // Dois tons ascendentes curtos e discretos (C5 -> G5) para acerto no modo "Tentar novamente"
+    tone(ctx, out, t, 523.25, 0.11, 0.095, 'sine');
+    tone(ctx, out, t + 0.075, 783.99, 0.16, 0.11, 'sine');
   },
 };
 

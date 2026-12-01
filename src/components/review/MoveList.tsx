@@ -8,6 +8,7 @@ interface MoveListProps {
   currentPly: number;
   isExploringPv?: boolean;
   isSandbox?: boolean;
+  isRetry?: boolean;
   onSelectPly: (ply: number) => void;
 }
 
@@ -22,6 +23,7 @@ export function MoveList({
   currentPly,
   isExploringPv = false,
   isSandbox = false,
+  isRetry = false,
   onSelectPly,
 }: MoveListProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -101,17 +103,19 @@ export function MoveList({
         type="button"
         onClick={() => onSelectPly(move.ply)}
         title={
-          (isExploringPv || isSandbox) && isActive
+          (isExploringPv || isSandbox || isRetry) && isActive
             ? `${meta.label} (${move.san}) — Clique para voltar à partida neste lance`
             : `${meta.label} (${move.san})${openingHint}`
         }
         className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left font-mono text-xs transition ${
           isActive
-            ? isSandbox
-              ? 'bg-indigo-500/15 font-semibold text-indigo-100 ring-1 ring-indigo-400/45'
-              : isExploringPv
-                ? 'bg-emerald-500/12 font-semibold text-emerald-100 ring-1 ring-emerald-400/45'
-                : 'bg-emerald-500/20 font-bold text-[#f3f1ed] ring-1 ring-emerald-500/55'
+            ? isRetry
+              ? 'bg-amber-500/15 font-semibold text-amber-100 ring-1 ring-amber-400/45'
+              : isSandbox
+                ? 'bg-indigo-500/15 font-semibold text-indigo-100 ring-1 ring-indigo-400/45'
+                : isExploringPv
+                  ? 'bg-emerald-500/12 font-semibold text-emerald-100 ring-1 ring-emerald-400/45'
+                  : 'bg-emerald-500/20 font-bold text-[#f3f1ed] ring-1 ring-emerald-500/55'
             : 'text-[#f3f1ed]/90 hover:bg-[#2e2c28] hover:text-white'
         }`}
       >

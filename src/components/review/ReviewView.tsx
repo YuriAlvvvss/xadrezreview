@@ -4,7 +4,11 @@ import { BarChart3, BookOpen, ExternalLink, List } from 'lucide-react';
 import type { BoardThemeId } from '../../config/boardThemes';
 import { classifyMove } from '../../core/classifier';
 import { generateCoachExplanation } from '../../core/coach';
-import { computeWinPercentLoss, scoreToWhiteWinPercent } from '../../core/evaluation';
+import {
+  computeWinPercentLoss,
+  isDelayedForcedMate,
+  scoreToWhiteWinPercent,
+} from '../../core/evaluation';
 import { uciToSan } from '../../core/pgnParser';
 import {
   buildPvSteps,
@@ -14,7 +18,11 @@ import {
 } from '../../core/pvLine';
 import type { PositionEvaluation, StockfishClient } from '../../engine/stockfishClient';
 import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation';
-import { LIVE_EVAL_DEPTH, useLiveEvaluation } from '../../hooks/useLiveEvaluation';
+import {
+  evaluateTerminalPositionSync,
+  LIVE_EVAL_DEPTH,
+  useLiveEvaluation,
+} from '../../hooks/useLiveEvaluation';
 import type {
   EngineScore,
   GameAnalysis,
@@ -23,7 +31,7 @@ import type {
   PieceColor,
   PromotionPiece,
 } from '../../types/chess';
-import type { ReviewMode, SandboxStep } from '../../types/reviewMode';
+import type { RetryAttempt, ReviewMode, SandboxStep } from '../../types/reviewMode';
 import { getMoveSoundKind, playChessSound, type ChessSoundKind } from '../../utils/chessSounds';
 import { BoardPanel, type UserBoardMove } from './BoardPanel';
 import { MoveFeedbackCard } from './MoveFeedbackCard';
@@ -181,6 +189,22 @@ export function ReviewView({
   );
   const hasAutoSwitchedTabRef = useRef(false);
   const skipNextNavSoundRef = useRef(false);
+  const retrySoundTimerRef = useRef<number | null>(null);
+  const modeRef = useRef<ReviewMode>(mode);
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+
+  const clearRetrySoundTimer = useCallback(() => {
+    if (retrySoundTimerRef.current !== null) {
+      window.clearTimeout(retrySoundTimerRef.current);
+      retrySoundTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => clearRetrySoundTimer();
+  }, [clearRetrySoundTimer]);
 
   const {
     isEvaluating: isLiveEvaluating,
@@ -191,10 +215,11 @@ export function ReviewView({
 
   // Garante reset limpo do modo e cancelamento de busca ao vivo sempre que a análise mudar
   useEffect(() => {
+    clearRetrySoundTimer();
     cancelLiveEvaluation();
     setLiveIntermediateEval(null);
     setMode({ kind: 'main' });
-  }, [analysis, cancelLiveEvaluation]);
+  }, [analysis, cancelLiveEvaluation, clearRetrySoundTimer]);
 
   const totalPlies = analysis.moves.length;
   const currentMove = currentPly > 0 ? analysis.moves[currentPly - 1] ?? null : null;
@@ -221,6 +246,18 @@ export function ReviewView({
   const isExploringPv =
     mode.kind === 'pv' && mode.anchorPly === currentPly && pvSteps.length > 0;
   const isSandbox = mode.kind === 'sandbox';
+  const isRetry = mode.kind === 'retry' && mode.anchorPly === currentPly && currentMove !== null;
+
+  const canRetryMove = Boolean(
+    mode.kind === 'main' &&
+      currentMove &&
+      (currentMove.classification === 'inaccuracy' ||
+        currentMove.classification === 'mistake' ||
+        currentMove.classification === 'blunder'),
+  );
+
+  const retryPhase = isRetry ? mode.phase : null;
+  const retryAttempt = isRetry ? (mode.attempt ?? null) : null;
 
   const pvMaxStepIndex = Math.max(0, pvSteps.length - 1);
 
@@ -277,6 +314,12 @@ export function ReviewView({
     : analysis.initialWhiteWinPercent;
 
   const displayedFen = useMemo(() => {
+    if (isRetry && currentMove) {
+      if (retryPhase === 'awaiting') {
+        return currentMove.fenBefore;
+      }
+      return retryAttempt?.fenAfter ?? currentMove.fenBefore;
+    }
     if (isSandbox) {
       return activeSandboxStep ? activeSandboxStep.fenAfter : mode.anchorFen;
     }
@@ -284,9 +327,26 @@ export function ReviewView({
       return activePvStep.fenAfter;
     }
     return currentFen;
-  }, [isSandbox, activeSandboxStep, mode, activePvStep, currentFen]);
+  }, [isRetry, currentMove, retryPhase, retryAttempt, isSandbox, activeSandboxStep, mode, activePvStep, currentFen]);
 
   const { displayedEval, displayedWhiteWinPercent } = useMemo(() => {
+    if (isRetry && currentMove) {
+      if (
+        (retryPhase === 'solved' || retryPhase === 'failed') &&
+        retryAttempt?.evalAfter &&
+        typeof retryAttempt.whiteWinPercentAfter === 'number'
+      ) {
+        return {
+          displayedEval: retryAttempt.evalAfter,
+          displayedWhiteWinPercent: retryAttempt.whiteWinPercentAfter,
+        };
+      }
+      return {
+        displayedEval: currentMove.evalBefore,
+        displayedWhiteWinPercent: currentMove.whiteWinPercentBefore,
+      };
+    }
+
     if (isSandbox) {
       if (!activeSandboxStep) {
         return {
@@ -336,6 +396,10 @@ export function ReviewView({
       displayedWhiteWinPercent: currentWhiteWinPercent,
     };
   }, [
+    isRetry,
+    currentMove,
+    retryPhase,
+    retryAttempt,
     isSandbox,
     activeSandboxStep,
     mode,
@@ -510,15 +574,57 @@ export function ReviewView({
     setMode({ kind: 'main' });
   }, [cancelLiveEvaluation]);
 
+  const handleStartRetry = useCallback(() => {
+    if (!currentMove) return;
+    if (
+      currentMove.classification !== 'inaccuracy' &&
+      currentMove.classification !== 'mistake' &&
+      currentMove.classification !== 'blunder'
+    ) {
+      return;
+    }
+    clearRetrySoundTimer();
+    cancelLiveEvaluation();
+    setLiveIntermediateEval(null);
+    setMode({
+      kind: 'retry',
+      anchorPly: currentMove.ply,
+      phase: 'awaiting',
+    });
+  }, [currentMove, cancelLiveEvaluation, clearRetrySoundTimer]);
+
+  const handleRetryAgain = useCallback(() => {
+    clearRetrySoundTimer();
+    cancelLiveEvaluation();
+    setLiveIntermediateEval(null);
+    setMode((prev) =>
+      prev.kind === 'retry'
+        ? {
+            kind: 'retry',
+            anchorPly: prev.anchorPly,
+            phase: 'awaiting',
+          }
+        : prev,
+    );
+  }, [cancelLiveEvaluation, clearRetrySoundTimer]);
+
+  const handleExitRetry = useCallback(() => {
+    clearRetrySoundTimer();
+    cancelLiveEvaluation();
+    setLiveIntermediateEval(null);
+    setMode({ kind: 'main' });
+  }, [cancelLiveEvaluation, clearRetrySoundTimer]);
+
   const handleSelectPly = useCallback(
     (ply: number) => {
       const clamped = Math.max(0, Math.min(totalPlies, ply));
+      clearRetrySoundTimer();
       cancelLiveEvaluation();
       setLiveIntermediateEval(null);
       setMode({ kind: 'main' });
       setCurrentPly(clamped);
     },
-    [totalPlies, cancelLiveEvaluation],
+    [totalPlies, cancelLiveEvaluation, clearRetrySoundTimer],
   );
 
   const handleChartSelectPly = useCallback(
@@ -533,6 +639,7 @@ export function ReviewView({
     (initialStepIndex?: number) => {
       if (!currentMove || pvSteps.length === 0) return;
 
+      clearRetrySoundTimer();
       cancelLiveEvaluation();
       setLiveIntermediateEval(null);
 
@@ -573,8 +680,12 @@ export function ReviewView({
         replayToken: 0,
       });
     },
-    [currentMove, pvSteps, cancelLiveEvaluation],
+    [currentMove, pvSteps, cancelLiveEvaluation, clearRetrySoundTimer],
   );
+
+  const handleRetryShowBestLine = useCallback(() => {
+    handleStartPv();
+  }, [handleStartPv]);
 
   const handleSelectPvStep = useCallback(
     (stepIndex: number) => {
@@ -658,10 +769,377 @@ export function ReviewView({
     });
   }, [cancelLiveEvaluation]);
 
+  const scheduleRetryOutcomeSound = useCallback(
+    (kind: 'success' | 'error', attemptStartedAt: number) => {
+      clearRetrySoundTimer();
+      if (!soundEnabledRef.current) return;
+
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const elapsed = nowMs - attemptStartedAt;
+
+      if (elapsed >= 90) {
+        playChessSound(kind);
+        return;
+      }
+
+      retrySoundTimerRef.current = window.setTimeout(() => {
+        retrySoundTimerRef.current = null;
+        if (soundEnabledRef.current && modeRef.current.kind === 'retry') {
+          playChessSound(kind);
+        }
+      }, Math.ceil(95 - elapsed));
+    },
+    [clearRetrySoundTimer],
+  );
+
   const handleUserMove = useCallback(
     (userMove: UserBoardMove) => {
-      if (mode.kind === 'retry') return;
+      // ── Fluxo do Modo "Tentar novamente" (`retry`) ─────────────────────────────
+      if (mode.kind === 'retry') {
+        if (mode.phase !== 'awaiting' || !currentMove || mode.anchorPly !== currentMove.ply) {
+          return;
+        }
 
+        let retryChess: Chess;
+        try {
+          retryChess = new Chess(currentMove.fenBefore);
+        } catch {
+          return;
+        }
+
+        let executed;
+        try {
+          executed = retryChess.move({
+            from: userMove.from,
+            to: userMove.to,
+            promotion: userMove.promotion,
+          });
+        } catch {
+          return;
+        }
+
+        if (!executed) return;
+
+        const promotion = executed.promotion as PromotionPiece | undefined;
+        const uci = `${executed.from}${executed.to}${promotion ?? ''}`;
+        const fenAfter = retryChess.fen();
+        const isCheckmateSan = executed.san.includes('#');
+        const attemptStartedAt =
+          typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+        // Som mecânico imediato da jogada no tabuleiro
+        if (soundEnabledRef.current) {
+          playChessSound(getMoveSoundKind(executed.san));
+        }
+        skipNextNavSoundRef.current = true;
+
+        const prevGameMove =
+          currentMove.ply >= 2 ? analysis.moves[currentMove.ply - 2] : undefined;
+        const prevMoveHint = prevGameMove
+          ? { to: prevGameMove.to, wasCapture: prevGameMove.san.includes('x') }
+          : undefined;
+
+        const cleanBestUci = sanitizeUciMove(currentMove.bestMoveUci);
+        const anchorPly = currentMove.ply;
+
+        // Atalho instantâneo 1: acertou exatamente o melhor lance da engine (zero Stockfish)
+        if (cleanBestUci && uci.toLowerCase() === cleanBestUci) {
+          const terminalAfter = evaluateTerminalPositionSync(fenAfter);
+          const projected =
+            pvSteps[0]?.uci.toLowerCase() === uci.toLowerCase()
+              ? projectPvStepEvaluation(currentMove.evalBefore, pvSteps, 0)
+              : null;
+          const solvedEval =
+            terminalAfter?.score ?? projected?.evalScore ?? currentMove.evalBefore;
+          const solvedWinPct = scoreToWhiteWinPercent(solvedEval);
+
+          const coachExplanation = generateCoachExplanation({
+            fenBefore: currentMove.fenBefore,
+            fenAfter,
+            san: executed.san,
+            uci,
+            from: executed.from,
+            to: executed.to,
+            promotion,
+            color: currentMove.color,
+            evalBefore: currentMove.evalBefore,
+            evalAfter: solvedEval,
+            whiteWinPercentBefore: currentMove.whiteWinPercentBefore,
+            whiteWinPercentAfter: solvedWinPct,
+            winPercentLoss: 0,
+            classification: 'best',
+            bestMoveUci: cleanBestUci,
+            bestMoveSan: currentMove.bestMoveSan,
+            previousMoveTo: prevMoveHint?.to,
+            previousMoveWasCapture: prevMoveHint?.wasCapture,
+            context: 'retry-solved',
+          });
+
+          const solvedAttempt: RetryAttempt = {
+            san: executed.san,
+            uci,
+            from: executed.from,
+            to: executed.to,
+            promotion,
+            fenAfter,
+            evalAfter: solvedEval,
+            whiteWinPercentAfter: solvedWinPct,
+            winPercentLoss: 0,
+            classification: 'best',
+            coachExplanation,
+            isSameAsGameMove: false,
+          };
+
+          setMode({
+            kind: 'retry',
+            anchorPly,
+            phase: 'solved',
+            attempt: solvedAttempt,
+          });
+
+          if (!isCheckmateSan) {
+            scheduleRetryOutcomeSound('success', attemptStartedAt);
+          }
+          return;
+        }
+
+        // Atalho instantâneo 2: repetiu o mesmo erro da partida (zero Stockfish)
+        if (uci.toLowerCase() === currentMove.uci.toLowerCase()) {
+          const coachExplanation = generateCoachExplanation({
+            fenBefore: currentMove.fenBefore,
+            fenAfter: currentMove.fenAfter,
+            san: executed.san,
+            uci,
+            from: executed.from,
+            to: executed.to,
+            promotion,
+            color: currentMove.color,
+            evalBefore: currentMove.evalBefore,
+            evalAfter: currentMove.evalAfter,
+            whiteWinPercentBefore: currentMove.whiteWinPercentBefore,
+            whiteWinPercentAfter: currentMove.whiteWinPercentAfter,
+            winPercentLoss: currentMove.winPercentLoss,
+            classification: currentMove.classification,
+            // Sem bestMoveSan/pvUci para não dar spoiler da resposta antes de "Mostrar resposta"
+            previousMoveTo: prevMoveHint?.to,
+            previousMoveWasCapture: prevMoveHint?.wasCapture,
+            context: 'retry-failed',
+            isSameAsGameMove: true,
+          });
+
+          const repeatedAttempt: RetryAttempt = {
+            san: executed.san,
+            uci,
+            from: executed.from,
+            to: executed.to,
+            promotion,
+            fenAfter: currentMove.fenAfter,
+            evalAfter: currentMove.evalAfter,
+            whiteWinPercentAfter: currentMove.whiteWinPercentAfter,
+            winPercentLoss: currentMove.winPercentLoss,
+            classification: currentMove.classification,
+            coachExplanation,
+            isSameAsGameMove: true,
+          };
+
+          setMode({
+            kind: 'retry',
+            anchorPly,
+            phase: 'failed',
+            attempt: repeatedAttempt,
+          });
+
+          scheduleRetryOutcomeSound('error', attemptStartedAt);
+          return;
+        }
+
+        // Alternativa inédita: avalia (com curto-circuito para posições terminais / cache LRU)
+        const buildResolvedRetry = (afterEval: PositionEvaluation) => {
+          const whiteWinPercentAfter = scoreToWhiteWinPercent(afterEval.score);
+          const rawLoss = computeWinPercentLoss(
+            currentMove.whiteWinPercentBefore,
+            whiteWinPercentAfter,
+            currentMove.color,
+          );
+
+          const { classification, effectiveWinPercentLoss } = classifyMove({
+            playedUci: uci,
+            bestMoveUci: cleanBestUci,
+            evalBefore: currentMove.evalBefore,
+            evalAfter: afterEval.score,
+            moverColor: currentMove.color,
+            winPercentLoss: rawLoss,
+            isBookCandidate: false,
+          });
+
+          const hadShortForcedMate =
+            currentMove.evalBefore.type === 'mate' &&
+            (currentMove.color === 'w'
+              ? currentMove.evalBefore.value > 0
+              : currentMove.evalBefore.value < 0) &&
+            Math.abs(currentMove.evalBefore.value) <= 2;
+
+          const wastedShortMate =
+            hadShortForcedMate &&
+            isDelayedForcedMate(currentMove.evalBefore, afterEval.score, currentMove.color);
+
+          const isImmediateMateByMover =
+            afterEval.score.type === 'checkmate' &&
+            afterEval.score.winner === currentMove.color;
+
+          const isSolved =
+            isImmediateMateByMover ||
+            (!wastedShortMate &&
+              (classification === 'best' || classification === 'excellent'));
+
+          const roundedLoss = Math.round(effectiveWinPercentLoss * 100) / 100;
+
+          const coachExplanation = generateCoachExplanation({
+            fenBefore: currentMove.fenBefore,
+            fenAfter,
+            san: executed.san,
+            uci,
+            from: executed.from,
+            to: executed.to,
+            promotion,
+            color: currentMove.color,
+            evalBefore: currentMove.evalBefore,
+            evalAfter: afterEval.score,
+            whiteWinPercentBefore: currentMove.whiteWinPercentBefore,
+            whiteWinPercentAfter,
+            winPercentLoss: roundedLoss,
+            classification,
+            bestMoveUci: isSolved ? cleanBestUci || undefined : undefined,
+            bestMoveSan: isSolved ? currentMove.bestMoveSan : undefined,
+            previousMoveTo: prevMoveHint?.to,
+            previousMoveWasCapture: prevMoveHint?.wasCapture,
+            context: isSolved ? 'retry-solved' : 'retry-failed',
+            isSameAsGameMove: false,
+          });
+
+          const resolvedAttempt: RetryAttempt = {
+            san: executed.san,
+            uci,
+            from: executed.from,
+            to: executed.to,
+            promotion,
+            fenAfter,
+            evalAfter: afterEval.score,
+            whiteWinPercentAfter,
+            winPercentLoss: roundedLoss,
+            classification,
+            coachExplanation,
+            isSameAsGameMove: false,
+          };
+
+          return { isSolved, resolvedAttempt };
+        };
+
+        const syncAfter = evaluateTerminalPositionSync(fenAfter) ?? getCachedEvaluation(fenAfter);
+        if (syncAfter) {
+          const { isSolved, resolvedAttempt } = buildResolvedRetry(syncAfter);
+          setMode({
+            kind: 'retry',
+            anchorPly,
+            phase: isSolved ? 'solved' : 'failed',
+            attempt: resolvedAttempt,
+          });
+          if (isSolved) {
+            if (!isCheckmateSan) {
+              scheduleRetryOutcomeSound('success', attemptStartedAt);
+            }
+          } else {
+            scheduleRetryOutcomeSound('error', attemptStartedAt);
+          }
+          return;
+        }
+
+        const pendingAttempt: RetryAttempt = {
+          san: executed.san,
+          uci,
+          from: executed.from,
+          to: executed.to,
+          promotion,
+          fenAfter,
+          isSameAsGameMove: false,
+        };
+
+        setMode({
+          kind: 'retry',
+          anchorPly,
+          phase: 'evaluating',
+          attempt: pendingAttempt,
+        });
+
+        evaluateMove({
+          fenAfter,
+          depth: LIVE_EVAL_DEPTH,
+          debounceMs: 0,
+          onAfterResolved: (afterEval) => {
+            const liveMode = modeRef.current;
+            if (
+              liveMode.kind !== 'retry' ||
+              liveMode.anchorPly !== anchorPly ||
+              liveMode.phase !== 'evaluating' ||
+              liveMode.attempt?.uci !== uci
+            ) {
+              return;
+            }
+
+            const { isSolved, resolvedAttempt } = buildResolvedRetry(afterEval);
+
+            setMode((prev) => {
+              if (
+                prev.kind !== 'retry' ||
+                prev.anchorPly !== anchorPly ||
+                prev.phase !== 'evaluating' ||
+                prev.attempt?.uci !== uci
+              ) {
+                return prev;
+              }
+              return {
+                kind: 'retry',
+                anchorPly,
+                phase: isSolved ? 'solved' : 'failed',
+                attempt: resolvedAttempt,
+              };
+            });
+
+            if (isSolved) {
+              if (!isCheckmateSan) {
+                scheduleRetryOutcomeSound('success', attemptStartedAt);
+              }
+            } else {
+              scheduleRetryOutcomeSound('error', attemptStartedAt);
+            }
+          },
+          onError: () => {
+            setMode((prev) => {
+              if (
+                prev.kind !== 'retry' ||
+                prev.anchorPly !== anchorPly ||
+                prev.attempt?.uci !== uci
+              ) {
+                return prev;
+              }
+              return {
+                kind: 'retry',
+                anchorPly,
+                phase: 'failed',
+                attempt: {
+                  ...pendingAttempt,
+                  coachExplanation:
+                    'Não foi possível avaliar sua tentativa agora. Tente novamente ou veja a resposta.',
+                },
+              };
+            });
+          },
+        });
+
+        return;
+      }
+
+      // ── Fluxo do Modo Livre (`sandbox` a partir de `main`, `pv` ou `sandbox`) ──
       let chess: Chess;
       try {
         chess = new Chess(displayedFen);
@@ -831,10 +1309,20 @@ export function ReviewView({
       pvSteps,
       getCachedEvaluation,
       dispatchSandboxStepEvaluation,
+      evaluateMove,
+      scheduleRetryOutcomeSound,
     ],
   );
 
   const handleFirst = useCallback(() => {
+    if (isRetry) {
+      clearRetrySoundTimer();
+      cancelLiveEvaluation();
+      setLiveIntermediateEval(null);
+      setMode({ kind: 'main' });
+      setCurrentPly(0);
+      return;
+    }
     if (isSandbox) {
       setMode((prev) => (prev.kind === 'sandbox' ? { ...prev, cursor: -1 } : prev));
       return;
@@ -853,9 +1341,17 @@ export function ReviewView({
       return;
     }
     setCurrentPly(0);
-  }, [isSandbox, isExploringPv, pvSteps.length]);
+  }, [isRetry, isSandbox, isExploringPv, pvSteps.length, cancelLiveEvaluation, clearRetrySoundTimer]);
 
   const handlePrev = useCallback(() => {
+    if (isRetry) {
+      clearRetrySoundTimer();
+      cancelLiveEvaluation();
+      setLiveIntermediateEval(null);
+      setMode({ kind: 'main' });
+      setCurrentPly((prev) => Math.max(0, prev - 1));
+      return;
+    }
     if (isSandbox) {
       setMode((prev) =>
         prev.kind === 'sandbox' ? { ...prev, cursor: Math.max(-1, prev.cursor - 1) } : prev,
@@ -876,9 +1372,20 @@ export function ReviewView({
       return;
     }
     setCurrentPly((prev) => Math.max(0, prev - 1));
-  }, [isSandbox, isExploringPv, pvMaxStepIndex]);
+  }, [isRetry, isSandbox, isExploringPv, pvMaxStepIndex, cancelLiveEvaluation, clearRetrySoundTimer]);
 
   const handleNext = useCallback(() => {
+    if (isRetry) {
+      clearRetrySoundTimer();
+      cancelLiveEvaluation();
+      setLiveIntermediateEval(null);
+      setMode({ kind: 'main' });
+      if (totalPlies > 0) {
+        triggerFirstNavAutoSwitch();
+      }
+      setCurrentPly((prev) => Math.min(totalPlies, prev + 1));
+      return;
+    }
     if (isSandbox) {
       setMode((prev) => {
         if (prev.kind !== 'sandbox') return prev;
@@ -904,9 +1411,29 @@ export function ReviewView({
       triggerFirstNavAutoSwitch();
     }
     setCurrentPly((prev) => Math.min(totalPlies, prev + 1));
-  }, [isSandbox, isExploringPv, pvMaxStepIndex, totalPlies, triggerFirstNavAutoSwitch]);
+  }, [
+    isRetry,
+    isSandbox,
+    isExploringPv,
+    pvMaxStepIndex,
+    totalPlies,
+    triggerFirstNavAutoSwitch,
+    cancelLiveEvaluation,
+    clearRetrySoundTimer,
+  ]);
 
   const handleLast = useCallback(() => {
+    if (isRetry) {
+      clearRetrySoundTimer();
+      cancelLiveEvaluation();
+      setLiveIntermediateEval(null);
+      setMode({ kind: 'main' });
+      if (totalPlies > 0) {
+        triggerFirstNavAutoSwitch();
+      }
+      setCurrentPly(totalPlies);
+      return;
+    }
     if (isSandbox) {
       setMode((prev) =>
         prev.kind === 'sandbox' ? { ...prev, cursor: prev.steps.length - 1 } : prev,
@@ -930,7 +1457,16 @@ export function ReviewView({
       triggerFirstNavAutoSwitch();
     }
     setCurrentPly(totalPlies);
-  }, [isSandbox, isExploringPv, pvMaxStepIndex, totalPlies, triggerFirstNavAutoSwitch]);
+  }, [
+    isRetry,
+    isSandbox,
+    isExploringPv,
+    pvMaxStepIndex,
+    totalPlies,
+    triggerFirstNavAutoSwitch,
+    cancelLiveEvaluation,
+    clearRetrySoundTimer,
+  ]);
 
   const handleFlip = useCallback(
     () => setOrientation((prev) => (prev === 'white' ? 'black' : 'white')),
@@ -938,10 +1474,11 @@ export function ReviewView({
   );
 
   const handleEscape = useMemo(() => {
+    if (isRetry) return handleExitRetry;
     if (isSandbox) return handleExitSandbox;
     if (isExploringPv) return handleExitPv;
     return undefined;
-  }, [isSandbox, isExploringPv, handleExitSandbox, handleExitPv]);
+  }, [isRetry, isSandbox, isExploringPv, handleExitRetry, handleExitSandbox, handleExitPv]);
 
   useKeyboardNavigation({
     enabled: true,
@@ -976,6 +1513,7 @@ export function ReviewView({
     replayToken: number;
     sandboxActive: boolean;
     sandboxCursor: number;
+    retryPhase: 'awaiting' | 'evaluating' | 'solved' | 'failed' | null;
   } | null>(null);
 
   useEffect(() => {
@@ -986,6 +1524,7 @@ export function ReviewView({
       replayToken: pvReplayToken,
       sandboxActive: isSandbox,
       sandboxCursor: isSandbox ? sandboxCursor : -1,
+      retryPhase: isRetry ? retryPhase : null,
     };
     prevNavRef.current = next;
 
@@ -1003,7 +1542,15 @@ export function ReviewView({
       prev.pvIndex === next.pvIndex &&
       prev.replayToken === next.replayToken &&
       prev.sandboxActive === next.sandboxActive &&
-      prev.sandboxCursor === next.sandboxCursor
+      prev.sandboxCursor === next.sandboxCursor &&
+      prev.retryPhase === next.retryPhase
+    ) {
+      return;
+    }
+    // Transições internas de veredicto no retry (evaluating -> solved/failed) têm som próprio
+    if (
+      prev.retryPhase === 'evaluating' &&
+      (next.retryPhase === 'solved' || next.retryPhase === 'failed')
     ) {
       return;
     }
@@ -1011,7 +1558,10 @@ export function ReviewView({
 
     let kind: ChessSoundKind = 'move';
 
-    if (next.sandboxActive) {
+    if (next.retryPhase !== null) {
+      // Entrada em retry ou clique em "Tentar de novo" (recuo para fenBefore): timbre neutro `move`
+      kind = 'move';
+    } else if (next.sandboxActive) {
       // Navegação pelos passos existentes da linha livre (←/→/chips/Desfazer)
       const isForward = prev.sandboxActive && next.sandboxCursor > prev.sandboxCursor;
       const step = next.sandboxCursor >= 0 ? sandboxSteps[next.sandboxCursor] : undefined;
@@ -1032,7 +1582,10 @@ export function ReviewView({
       if (isForward && step) {
         kind = getMoveSoundKind(step.san);
       }
-    } else if ((!prev.sandboxActive && prev.pvIndex === null) || prev.ply !== next.ply) {
+    } else if (
+      (!prev.sandboxActive && prev.pvIndex === null && prev.retryPhase === null) ||
+      prev.ply !== next.ply
+    ) {
       if (next.ply > prev.ply && currentMove) {
         kind = getMoveSoundKind(currentMove.san, currentMove.classification);
       }
@@ -1046,6 +1599,8 @@ export function ReviewView({
     isSandbox,
     sandboxCursor,
     sandboxSteps,
+    isRetry,
+    retryPhase,
     pvSteps,
     currentMove,
   ]);
@@ -1068,7 +1623,13 @@ export function ReviewView({
     : isExploringPv
       ? Math.max(0, pvSteps.length - 1)
       : totalPlies;
-  const navMode: NavigationMode = isSandbox ? 'sandbox' : isExploringPv ? 'pv' : 'game';
+  const navMode: NavigationMode = isRetry
+    ? 'retry'
+    : isSandbox
+      ? 'sandbox'
+      : isExploringPv
+        ? 'pv'
+        : 'game';
   const chartHeight = activeTab === 'summary' ? 68 : 82;
 
   const { game } = analysis;
@@ -1131,8 +1692,14 @@ export function ReviewView({
           isExploringPv={isExploringPv}
           pvStepIndex={clampedPvStepIndex}
           sandboxStep={activeSandboxStep}
-          isLiveEvaluating={isSandbox && activeSandboxStep?.status === 'evaluating'}
-          interactive={mode.kind !== 'retry'}
+          retryPhase={retryPhase}
+          retryAttempt={retryAttempt}
+          isLiveEvaluating={
+            (isSandbox && activeSandboxStep?.status === 'evaluating') ||
+            (isRetry && retryPhase === 'evaluating')
+          }
+          interactive={!isRetry || retryPhase === 'awaiting'}
+          allowedColor={isRetry && currentMove ? currentMove.color : undefined}
           onUserMove={handleUserMove}
         />
 
@@ -1174,6 +1741,14 @@ export function ReviewView({
           onSelectSandboxStep={handleSelectSandboxStep}
           onUndoSandbox={handleUndoSandbox}
           onExitSandbox={handleExitSandbox}
+          canRetry={canRetryMove}
+          isRetry={isRetry}
+          retryPhase={retryPhase}
+          retryAttempt={retryAttempt}
+          onStartRetry={handleStartRetry}
+          onRetryAgain={handleRetryAgain}
+          onRetryShowBestLine={handleRetryShowBestLine}
+          onExitRetry={handleExitRetry}
         />
 
         {/* Faixa 2 — Centro flexível: Abas (Lances | Resumo no mobile; Resumo | Lances no desktop) */}
@@ -1256,6 +1831,7 @@ export function ReviewView({
               currentPly={currentPly}
               isExploringPv={isExploringPv}
               isSandbox={isSandbox}
+              isRetry={isRetry}
               onSelectPly={handleSelectPly}
             />
           )}

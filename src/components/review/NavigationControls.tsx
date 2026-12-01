@@ -33,18 +33,23 @@ export function NavigationControls({
   const isAtEnd = currentPly >= totalPlies;
   const isPv = mode === 'pv';
   const isSandbox = mode === 'sandbox';
+  const isRetry = mode === 'retry';
 
   const btnBase = isPv
     ? 'flex h-10 lg:h-9 flex-1 cursor-pointer items-center justify-center rounded-lg bg-emerald-950/55 text-emerald-100 ring-1 ring-emerald-500/35 transition hover:bg-emerald-900/60 hover:text-white hover:ring-emerald-400/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-emerald-950/55 disabled:hover:ring-emerald-500/35'
     : isSandbox
       ? 'flex h-10 lg:h-9 flex-1 cursor-pointer items-center justify-center rounded-lg bg-indigo-950/55 text-indigo-100 ring-1 ring-indigo-400/35 transition hover:bg-indigo-900/60 hover:text-white hover:ring-indigo-400/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-indigo-950/55 disabled:hover:ring-indigo-400/35'
-      : 'flex h-10 lg:h-9 flex-1 cursor-pointer items-center justify-center rounded-lg bg-[#2e2c28] text-[#f3f1ed] ring-1 ring-white/[0.08] transition hover:bg-[#383530] hover:text-white hover:ring-white/[0.15] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-[#2e2c28] disabled:hover:ring-white/[0.08]';
+      : isRetry
+        ? 'flex h-10 lg:h-9 flex-1 cursor-pointer items-center justify-center rounded-lg bg-amber-950/45 text-amber-100 ring-1 ring-amber-400/35 transition hover:bg-amber-900/50 hover:text-white hover:ring-amber-400/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-amber-950/45 disabled:hover:ring-amber-400/35'
+        : 'flex h-10 lg:h-9 flex-1 cursor-pointer items-center justify-center rounded-lg bg-[#2e2c28] text-[#f3f1ed] ring-1 ring-white/[0.08] transition hover:bg-[#383530] hover:text-white hover:ring-white/[0.15] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-[#2e2c28] disabled:hover:ring-white/[0.08]';
 
   const flipClass = isPv
     ? 'bg-emerald-950/55 text-emerald-200 ring-emerald-500/35 hover:bg-emerald-900/60 hover:text-white hover:ring-emerald-400/55 focus-visible:ring-emerald-400'
     : isSandbox
       ? 'bg-indigo-950/55 text-indigo-200 ring-indigo-400/35 hover:bg-indigo-900/60 hover:text-white hover:ring-indigo-400/55 focus-visible:ring-indigo-400'
-      : 'bg-[#2e2c28] text-[#b5b0a6] ring-white/[0.08] hover:bg-[#383530] hover:text-emerald-300 hover:ring-emerald-500/35 focus-visible:ring-emerald-400';
+      : isRetry
+        ? 'bg-amber-950/45 text-amber-200 ring-amber-400/35 hover:bg-amber-900/50 hover:text-white hover:ring-amber-400/55 focus-visible:ring-amber-400'
+        : 'bg-[#2e2c28] text-[#b5b0a6] ring-white/[0.08] hover:bg-[#383530] hover:text-emerald-300 hover:ring-emerald-500/35 focus-visible:ring-emerald-400';
 
   const labels = isPv
     ? {

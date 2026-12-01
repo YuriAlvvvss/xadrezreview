@@ -24,7 +24,7 @@ import type {
   PlayerInfo,
   PromotionPiece,
 } from '../../types/chess';
-import type { ReviewMode, SandboxStep } from '../../types/reviewMode';
+import type { RetryAttempt, ReviewMode, SandboxStep } from '../../types/reviewMode';
 import { EvalBar } from './EvalBar';
 import { SquareBadgeOverlay, squareToGridCoords } from './SquareBadgeOverlay';
 
@@ -53,6 +53,8 @@ interface BoardPanelProps {
   isExploringPv: boolean;
   pvStepIndex: number | null;
   sandboxStep?: SandboxStep | null;
+  retryPhase?: 'awaiting' | 'evaluating' | 'solved' | 'failed' | null;
+  retryAttempt?: RetryAttempt | null;
   isLiveEvaluating?: boolean;
   /** Interatividade reutilizável nos modos main, pv, sandbox e retry (Etapa 5) */
   interactive?: boolean;
@@ -151,6 +153,8 @@ export function BoardPanel({
   isExploringPv,
   pvStepIndex,
   sandboxStep = null,
+  retryPhase = null,
+  retryAttempt = null,
   isLiveEvaluating = false,
   interactive = false,
   allowedColor,
@@ -166,6 +170,7 @@ export function BoardPanel({
   const nextPvStep =
     isExploringPv && pvStepIndex !== null ? pvSteps[pvStepIndex + 1] ?? null : null;
   const isSandbox = modeKind === 'sandbox';
+  const isRetry = modeKind === 'retry';
 
   const chessAtFen = useMemo(() => {
     try {
@@ -324,6 +329,33 @@ export function BoardPanel({
   );
 
   const baseSquareStyles = useMemo<Record<string, CSSProperties>>(() => {
+    if (isRetry) {
+      if (!retryAttempt || retryPhase === 'awaiting') return {};
+
+      if ((retryPhase === 'solved' || retryPhase === 'failed') && retryAttempt.classification) {
+        const meta = CLASSIFICATION_META[retryAttempt.classification];
+        const themeOverride =
+          theme.classificationHighlightOverrides?.[retryAttempt.classification];
+        if (themeOverride) {
+          return {
+            [retryAttempt.from]: { backgroundColor: themeOverride.from },
+            [retryAttempt.to]: { backgroundColor: themeOverride.to },
+          };
+        }
+        const fromAlpha = meta.showBestMoveArrow ? 0.34 : 0.26;
+        const toAlpha = meta.showBestMoveArrow ? 0.54 : 0.42;
+        return {
+          [retryAttempt.from]: { backgroundColor: hexToRgba(meta.color, fromAlpha) },
+          [retryAttempt.to]: { backgroundColor: hexToRgba(meta.color, toAlpha) },
+        };
+      }
+
+      return {
+        [retryAttempt.from]: { backgroundColor: 'rgba(251, 191, 36, 0.28)' },
+        [retryAttempt.to]: { backgroundColor: 'rgba(251, 191, 36, 0.48)' },
+      };
+    }
+
     if (isSandbox) {
       if (!sandboxStep) return {};
 
@@ -389,7 +421,19 @@ export function BoardPanel({
         backgroundColor: hexToRgba(moveMeta.color, toAlpha),
       },
     };
-  }, [isSandbox, sandboxStep, isExploringPv, activePvStep, currentPly, currentMove, moveMeta, theme]);
+  }, [
+    isRetry,
+    retryAttempt,
+    retryPhase,
+    isSandbox,
+    sandboxStep,
+    isExploringPv,
+    activePvStep,
+    currentPly,
+    currentMove,
+    moveMeta,
+    theme,
+  ]);
 
   const squareStyles = useMemo<Record<string, CSSProperties>>(() => {
     if (!selectedSquare || legalMovesForSelected.length === 0) {
@@ -421,6 +465,11 @@ export function BoardPanel({
   }, [baseSquareStyles, selectedSquare, legalMovesForSelected]);
 
   const arrows = useMemo<Arrow[]>(() => {
+    if (isRetry) {
+      // Oculta completamente a seta da resposta durante o desafio "Tentar novamente"
+      return [];
+    }
+
     if (isSandbox) {
       if (!sandboxStep || sandboxStep.status !== 'ready') return [];
 
@@ -485,7 +534,7 @@ export function BoardPanel({
         color: theme.bestMoveArrowColor,
       },
     ];
-  }, [isSandbox, sandboxStep, isExploringPv, nextPvStep, currentPly, currentMove, moveMeta, theme]);
+  }, [isRetry, isSandbox, sandboxStep, isExploringPv, nextPvStep, currentPly, currentMove, moveMeta, theme]);
 
   const boardOptions = useMemo<ChessboardOptions>(
     () => ({
@@ -543,11 +592,13 @@ export function BoardPanel({
   const topHasMoves = topColor === 'w' ? whiteHasMoves : blackHasMoves;
   const bottomHasMoves = bottomColor === 'w' ? whiteHasMoves : blackHasMoves;
 
-  const activeTurnColor = isSandbox
-    ? (sandboxStep?.color ?? currentMove?.color)
-    : activePvStep
-      ? activePvStep.color
-      : currentMove?.color;
+  const activeTurnColor = isRetry
+    ? (allowedColor ?? currentMove?.color)
+    : isSandbox
+      ? (sandboxStep?.color ?? currentMove?.color)
+      : activePvStep
+        ? activePvStep.color
+        : currentMove?.color;
 
   const boardRingClass =
     modeKind === 'pv'
@@ -591,8 +642,19 @@ export function BoardPanel({
             <Chessboard options={boardOptions} />
           </div>
 
-          {/* Selo da casa de destino (oculto durante avaliação ao vivo ou posição âncora do sandbox) */}
-          {isSandbox ? (
+          {/* Selo da casa de destino (oculto durante avaliação ao vivo, retry awaiting/evaluating ou posição base) */}
+          {isRetry ? (
+            retryAttempt &&
+            (retryPhase === 'solved' || retryPhase === 'failed') &&
+            retryAttempt.classification && (
+              <SquareBadgeOverlay
+                square={retryAttempt.to}
+                kind={retryAttempt.classification}
+                orientation={orientation}
+                label={CLASSIFICATION_META[retryAttempt.classification].label}
+              />
+            )
+          ) : isSandbox ? (
             sandboxStep &&
             sandboxStep.status === 'ready' &&
             sandboxStep.classification && (
@@ -652,7 +714,11 @@ export function BoardPanel({
                       onClick={() => handleSelectPromotion(piece)}
                       title={PROMOTION_LABELS_PT[piece]}
                       aria-label={PROMOTION_LABELS_PT[piece]}
-                      className="flex aspect-square w-full cursor-pointer items-center justify-center p-1 transition hover:bg-indigo-500/25 focus-visible:bg-indigo-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400"
+                      className={`flex aspect-square w-full cursor-pointer items-center justify-center p-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset ${
+                        isRetry
+                          ? 'hover:bg-amber-500/25 focus-visible:bg-amber-500/30 focus-visible:ring-amber-400'
+                          : 'hover:bg-indigo-500/25 focus-visible:bg-indigo-500/30 focus-visible:ring-indigo-400'
+                      }`}
                     >
                       {renderPiece ? (
                         renderPiece({ svgStyle: { width: '100%', height: '100%' } })

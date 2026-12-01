@@ -1,11 +1,22 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { Compass, GitBranch, Loader2, Pause, Play, RotateCcw, Undo2 } from 'lucide-react';
+import {
+  CheckCircle2,
+  Compass,
+  Eye,
+  GitBranch,
+  Loader2,
+  Pause,
+  Play,
+  RotateCcw,
+  Target,
+  Undo2,
+} from 'lucide-react';
 import { CLASSIFICATION_META } from '../../core/classifier';
 import { generateCoachExplanation, generatePvStepExplanation } from '../../core/coach';
 import { formatEngineScore } from '../../core/evaluation';
 import { formatPvLineTokens, type PvStep } from '../../core/pvLine';
 import type { EngineScore, MoveAnalysis } from '../../types/chess';
-import type { SandboxStep } from '../../types/reviewMode';
+import type { RetryAttempt, SandboxStep } from '../../types/reviewMode';
 import { ClassificationBadgeIcon } from './ClassificationBadgeIcon';
 
 interface MoveFeedbackCardProps {
@@ -29,6 +40,15 @@ interface MoveFeedbackCardProps {
   onSelectSandboxStep: (stepIndex: number) => void;
   onUndoSandbox: () => void;
   onExitSandbox: () => void;
+  // Modo "Tentar novamente" (retry)
+  canRetry: boolean;
+  isRetry: boolean;
+  retryPhase: 'awaiting' | 'evaluating' | 'solved' | 'failed' | null;
+  retryAttempt: RetryAttempt | null;
+  onStartRetry: () => void;
+  onRetryAgain: () => void;
+  onRetryShowBestLine: () => void;
+  onExitRetry: () => void;
 }
 
 function formatMoveSanLabel(moveNumber: number, color: 'w' | 'b', san: string): string {
@@ -60,6 +80,14 @@ export function MoveFeedbackCard({
   onSelectSandboxStep,
   onUndoSandbox,
   onExitSandbox,
+  canRetry,
+  isRetry,
+  retryPhase,
+  retryAttempt,
+  onStartRetry,
+  onRetryAgain,
+  onRetryShowBestLine,
+  onExitRetry,
 }: MoveFeedbackCardProps) {
   const activeChipRef = useRef<HTMLButtonElement | null>(null);
   const stripRef = useRef<HTMLDivElement | null>(null);
@@ -75,6 +103,11 @@ export function MoveFeedbackCard({
   const activeSandboxMeta =
     activeSandboxStep?.status === 'ready' && activeSandboxStep.classification
       ? CLASSIFICATION_META[activeSandboxStep.classification]
+      : null;
+
+  const retryAttemptMeta =
+    isRetry && retryAttempt?.classification
+      ? CLASSIFICATION_META[retryAttempt.classification]
       : null;
 
   const pvTokens = useMemo(() => {
@@ -96,6 +129,22 @@ export function MoveFeedbackCard({
   const isCriticalMove = Boolean(moveMeta?.showBestMoveArrow);
 
   const coachText = useMemo(() => {
+    if (isRetry && currentMove) {
+      const sideLabel = currentMove.color === 'w' ? 'Brancas' : 'Pretas';
+      if (retryPhase === 'awaiting') {
+        return `Encontre um lance melhor para as ${sideLabel} no lugar de ${currentMove.san}.`;
+      }
+      if (retryPhase === 'evaluating') {
+        return 'Avaliando sua tentativa no Stockfish local...';
+      }
+      if (retryAttempt?.coachExplanation) {
+        return retryAttempt.coachExplanation;
+      }
+      return retryPhase === 'solved'
+        ? 'Excelente! Você encontrou uma continuação muito mais forte.'
+        : 'Essa alternativa ainda não resolve o problema da posição. Tente novamente!';
+    }
+
     if (isSandbox) {
       if (!activeSandboxStep) {
         return 'Posição base da exploração livre. Jogue no tabuleiro ou avance pelos lances testados.';
@@ -147,7 +196,18 @@ export function MoveFeedbackCard({
     }
 
     return 'Posição inicial da partida. Avance lance a lance ou mova qualquer peça para explorar.';
-  }, [isSandbox, activeSandboxStep, isExploringPv, activePvStep, currentMove, pvStepIndex, pvSteps.length]);
+  }, [
+    isRetry,
+    retryPhase,
+    retryAttempt,
+    isSandbox,
+    activeSandboxStep,
+    isExploringPv,
+    activePvStep,
+    currentMove,
+    pvStepIndex,
+    pvSteps.length,
+  ]);
 
   // Mantém o chip ativo (PV ou Sandbox) visível dentro da faixa horizontal sem rolar a página
   useEffect(() => {
@@ -179,11 +239,15 @@ export function MoveFeedbackCard({
     }
   }, [currentMove?.ply, isSandbox]);
 
-  const containerThemeClass = isSandbox
-    ? 'border-indigo-400/35 bg-indigo-950/30'
-    : isExploringPv
-      ? 'border-emerald-500/35 bg-emerald-950/35'
-      : 'border-white/[0.08] bg-[#262421]/75';
+  const containerThemeClass = isRetry
+    ? retryPhase === 'solved'
+      ? 'border-emerald-400/45 bg-emerald-950/35'
+      : 'border-amber-400/35 bg-amber-950/30'
+    : isSandbox
+      ? 'border-indigo-400/35 bg-indigo-950/30'
+      : isExploringPv
+        ? 'border-emerald-500/35 bg-emerald-950/35'
+        : 'border-white/[0.08] bg-[#262421]/75';
 
   const sandboxBestAltLabel =
     activeSandboxMeta?.showBestMoveArrow &&
@@ -192,18 +256,137 @@ export function MoveFeedbackCard({
       ? activeSandboxStep.bestMoveBeforeSan
       : undefined;
 
+  const retryButtonClass =
+    'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md bg-amber-500/18 px-1.5 sm:px-2 text-[11px] font-semibold text-amber-200 ring-1 ring-amber-400/45 transition hover:bg-amber-500/28 hover:text-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400';
+
   return (
     <div
       className={`flex shrink-0 flex-col justify-between gap-1.5 border-b px-3.5 py-2 transition-colors lg:h-[112px] ${containerThemeClass}`}
-      role={isExploringPv || isSandbox ? 'status' : undefined}
+      role={isExploringPv || isSandbox || isRetry ? 'status' : undefined}
       aria-live={
-        (isExploringPv && !isPvAutoPlaying) || (isSandbox && !isLiveEvaluating)
+        (isExploringPv && !isPvAutoPlaying) ||
+        (isSandbox && !isLiveEvaluating) ||
+        (isRetry && retryPhase !== 'evaluating')
           ? 'polite'
           : undefined
       }
     >
       {/* Linha 1 (h-6): Selo/Status + Lance + Avaliação */}
-      {isSandbox ? (
+      {isRetry && currentMove ? (
+        <div className="flex h-6 items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            {retryPhase === 'awaiting' ? (
+              <>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-amber-200 ring-1 ring-amber-400/40">
+                  <Target className="h-3 w-3 text-amber-300" aria-hidden="true" />
+                  <span>Tentar novamente</span>
+                </span>
+                <span className="truncate text-xs font-medium text-amber-100/85">
+                  {currentMove.color === 'w' ? 'Brancas jogam' : 'Pretas jogam'}
+                </span>
+              </>
+            ) : retryPhase === 'evaluating' && retryAttempt ? (
+              <>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-amber-200 ring-1 ring-amber-400/40">
+                  <Loader2 className="h-3 w-3 animate-spin text-amber-300" aria-hidden="true" />
+                  <span>Avaliando</span>
+                </span>
+                <span className="shrink-0 font-mono text-sm font-bold text-[#f3f1ed]">
+                  {formatMoveSanLabel(
+                    currentMove.moveNumber,
+                    currentMove.color,
+                    retryAttempt.san,
+                  )}
+                </span>
+              </>
+            ) : retryPhase === 'solved' && retryAttempt ? (
+              <>
+                {retryAttemptMeta && retryAttempt.classification ? (
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full py-0.5 pl-0.5 pr-2 text-[11px] font-semibold ${retryAttemptMeta.badgeClass}`}
+                  >
+                    <ClassificationBadgeIcon kind={retryAttempt.classification} size="xs" />
+                    <span>{retryAttemptMeta.label}</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-200 ring-1 ring-emerald-400/40">
+                    <CheckCircle2 className="h-3 w-3 text-emerald-300" aria-hidden="true" />
+                    <span>Acertou!</span>
+                  </span>
+                )}
+                <span className="shrink-0 font-mono text-sm font-bold text-[#f3f1ed]">
+                  {formatMoveSanLabel(
+                    currentMove.moveNumber,
+                    currentMove.color,
+                    retryAttempt.san,
+                  )}
+                </span>
+                <span className="hidden truncate text-[11px] font-semibold text-emerald-300 sm:inline">
+                  • Acertou!
+                </span>
+              </>
+            ) : retryAttempt ? (
+              <>
+                {retryAttemptMeta && retryAttempt.classification && (
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full py-0.5 pl-0.5 pr-2 text-[11px] font-semibold ${retryAttemptMeta.badgeClass}`}
+                  >
+                    <ClassificationBadgeIcon kind={retryAttempt.classification} size="xs" />
+                    <span>{retryAttemptMeta.label}</span>
+                  </span>
+                )}
+                <span className="shrink-0 font-mono text-sm font-bold text-[#f3f1ed]">
+                  {formatMoveSanLabel(
+                    currentMove.moveNumber,
+                    currentMove.color,
+                    retryAttempt.san,
+                  )}
+                </span>
+                {typeof retryAttempt.winPercentLoss === 'number' &&
+                  retryAttempt.winPercentLoss > 0 && (
+                    <span className="hidden font-mono text-[11px] tabular-nums text-amber-200/75 sm:inline">
+                      −{retryAttempt.winPercentLoss.toFixed(1)}%
+                    </span>
+                  )}
+              </>
+            ) : null}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span
+              className={`rounded bg-[#1a1916] px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums ring-1 ${
+                retryPhase === 'solved'
+                  ? 'text-emerald-200 ring-emerald-500/40'
+                  : 'text-amber-100 ring-amber-400/40'
+              } ${retryPhase === 'evaluating' ? 'animate-pulse' : ''}`}
+              title={
+                retryPhase === 'awaiting' || retryPhase === 'evaluating'
+                  ? 'Avaliação antes do erro'
+                  : 'Avaliação após sua tentativa'
+              }
+            >
+              {formatEngineScore(currentEval)}
+            </span>
+
+            <button
+              type="button"
+              onClick={onExitRetry}
+              title="Voltar à partida (Esc)"
+              className={`inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md bg-[#21201d] px-2 text-[11px] font-semibold ring-1 transition hover:bg-[#2e2c28] hover:text-white focus-visible:outline-none focus-visible:ring-2 ${
+                retryPhase === 'solved'
+                  ? 'text-emerald-100 ring-emerald-400/45 focus-visible:ring-emerald-400'
+                  : 'text-amber-100 ring-amber-400/45 focus-visible:ring-amber-400'
+              }`}
+            >
+              <Undo2 className="h-3 w-3" aria-hidden="true" />
+              <span>Voltar</span>
+              <kbd className="hidden rounded bg-[#161512] px-1 font-mono text-[9px] text-[#b5b0a6] sm:inline">
+                Esc
+              </kbd>
+            </button>
+          </div>
+        </div>
+      ) : isSandbox ? (
         <div className="flex h-6 items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-indigo-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-200 ring-1 ring-indigo-400/35">
@@ -413,15 +596,21 @@ export function MoveFeedbackCard({
       <div className="flex min-h-[32px] items-center lg:h-8">
         <p
           className={`line-clamp-2 text-[11.5px] leading-[16px] ${
-            isSandbox
-              ? activeSandboxStep?.status === 'evaluating'
-                ? 'text-indigo-200/80'
-                : 'text-indigo-100/90'
-              : isExploringPv
-                ? 'text-emerald-100/90'
-                : currentMove
-                  ? 'text-[#d6d2c9]'
-                  : 'text-[#b5b0a6]'
+            isRetry
+              ? retryPhase === 'solved'
+                ? 'text-emerald-100/95'
+                : retryPhase === 'evaluating'
+                  ? 'text-amber-200/80'
+                  : 'text-amber-100/90'
+              : isSandbox
+                ? activeSandboxStep?.status === 'evaluating'
+                  ? 'text-indigo-200/80'
+                  : 'text-indigo-100/90'
+                : isExploringPv
+                  ? 'text-emerald-100/90'
+                  : currentMove
+                    ? 'text-[#d6d2c9]'
+                    : 'text-[#b5b0a6]'
           }`}
           title={coachText}
         >
@@ -431,7 +620,59 @@ export function MoveFeedbackCard({
 
       {/* Linha 3 (h-6): Ações contextuais + faixa horizontal única de chips */}
       <div className="flex h-6 items-center gap-1.5">
-        {isSandbox ? (
+        {isRetry ? (
+          retryPhase === 'solved' ? (
+            <div className="flex items-center gap-1.5">
+              {canExplorePv && (
+                <button
+                  type="button"
+                  onClick={onRetryShowBestLine}
+                  className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md bg-emerald-600/90 px-2 text-[11px] font-semibold text-white transition hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
+                  <Play className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
+                  <span>Ver melhor linha</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onExitRetry}
+                className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md bg-[#21201d] px-2 text-[11px] font-semibold text-emerald-100 ring-1 ring-emerald-400/45 transition hover:bg-[#2e2c28] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              >
+                <Undo2 className="h-3 w-3" aria-hidden="true" />
+                <span>Voltar à partida</span>
+              </button>
+            </div>
+          ) : retryPhase === 'failed' ? (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onRetryAgain}
+                className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md bg-amber-500/25 px-2 text-[11px] font-semibold text-amber-100 ring-1 ring-amber-400/50 transition hover:bg-amber-500/35 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              >
+                <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                <span>Tentar de novo</span>
+              </button>
+              {canExplorePv && (
+                <button
+                  type="button"
+                  onClick={onRetryShowBestLine}
+                  className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md bg-emerald-600/90 px-2 text-[11px] font-semibold text-white transition hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
+                  <Eye className="h-3 w-3" aria-hidden="true" />
+                  <span>Mostrar resposta</span>
+                </button>
+              )}
+            </div>
+          ) : retryPhase === 'evaluating' ? (
+            <p className="truncate text-[11px] text-amber-200/75">
+              Aguarde o veredicto ou pressione Esc para cancelar.
+            </p>
+          ) : (
+            <p className="truncate text-[11px] text-amber-200/75">
+              Arraste ou clique em uma peça no tabuleiro para jogar sua alternativa.
+            </p>
+          )
+        ) : isSandbox ? (
           <>
             <button
               type="button"
@@ -497,18 +738,32 @@ export function MoveFeedbackCard({
         ) : currentMove && canExplorePv && pvTokens.length > 0 ? (
           <>
             {!isExploringPv ? (
-              <button
-                type="button"
-                onClick={() => onStartPv()}
-                className={`inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
-                  isCriticalMove
-                    ? 'bg-emerald-600/90 text-white hover:bg-emerald-500'
-                    : 'bg-[#2e2c28] text-[#f3f1ed] ring-1 ring-white/[0.1] hover:bg-[#383530] hover:text-emerald-300'
-                }`}
-              >
-                <Play className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
-                <span>Ver melhor linha</span>
-              </button>
+              <>
+                {canRetry && (
+                  <button
+                    type="button"
+                    onClick={onStartRetry}
+                    title="Voltar antes deste erro e tentar encontrar um lance melhor"
+                    className={retryButtonClass}
+                  >
+                    <Target className="h-2.5 w-2.5" aria-hidden="true" />
+                    <span>Tentar novamente</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => onStartPv()}
+                  className={`inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 sm:px-2 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                    isCriticalMove
+                      ? 'bg-emerald-600/90 text-white hover:bg-emerald-500'
+                      : 'bg-[#2e2c28] text-[#f3f1ed] ring-1 ring-white/[0.1] hover:bg-[#383530] hover:text-emerald-300'
+                  }`}
+                >
+                  <Play className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
+                  <span>Ver melhor linha</span>
+                </button>
+              </>
             ) : pvSteps.length > 1 ? (
               <button
                 type="button"
@@ -596,11 +851,28 @@ export function MoveFeedbackCard({
             </div>
           </>
         ) : currentMove ? (
-          <p className="truncate text-[11px] text-[#7d7870]">
-            {currentMove.classification === 'book' && currentMove.opening
-              ? `Teoria de abertura • ${currentMove.opening.eco ? `${currentMove.opening.eco} ` : ''}${currentMove.opening.name}`
-              : 'Mova qualquer peça no tabuleiro para testar variações.'}
-          </p>
+          canRetry ? (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onStartRetry}
+                title="Voltar antes deste erro e tentar encontrar um lance melhor"
+                className={retryButtonClass}
+              >
+                <Target className="h-2.5 w-2.5" aria-hidden="true" />
+                <span>Tentar novamente</span>
+              </button>
+              <span className="truncate text-[11px] text-[#7d7870]">
+                Encontre uma alternativa melhor no tabuleiro.
+              </span>
+            </div>
+          ) : (
+            <p className="truncate text-[11px] text-[#7d7870]">
+              {currentMove.classification === 'book' && currentMove.opening
+                ? `Teoria de abertura • ${currentMove.opening.eco ? `${currentMove.opening.eco} ` : ''}${currentMove.opening.name}`
+                : 'Mova qualquer peça no tabuleiro para testar variações.'}
+            </p>
+          )
         ) : (
           <p className="truncate text-[11px] text-[#7d7870]">
             Atalhos:{' '}
