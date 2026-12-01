@@ -18,6 +18,7 @@ import {
   selectBrilliantCandidates,
 } from './brilliant';
 import { classifyMove, countClassifications } from './classifier';
+import { generateCoachExplanation } from './coach';
 import { computeWinPercentLoss, scoreToWhiteWinPercent } from './evaluation';
 import { loadOpeningBook, toPositionKey, type OpeningBook } from './openingBook';
 import { translateOpeningName } from './openingTranslator';
@@ -304,6 +305,38 @@ export async function analyzeGame(
           }
         }
       }
+    }
+
+    // Gera explicações determinísticas em PT-BR (estilo Treinador) após a classificação final
+    for (let i = 0; i < moves.length; i++) {
+      const move = moves[i];
+      const prevMove = i > 0 ? moves[i - 1] : undefined;
+      move.coachExplanation = generateCoachExplanation({
+        fenBefore: move.fenBefore,
+        fenAfter: move.fenAfter,
+        san: move.san,
+        uci: move.uci,
+        from: move.from,
+        to: move.to,
+        promotion: move.promotion,
+        color: move.color,
+        evalBefore: move.evalBefore,
+        evalAfter: move.evalAfter,
+        whiteWinPercentBefore: move.whiteWinPercentBefore,
+        whiteWinPercentAfter: move.whiteWinPercentAfter,
+        winPercentLoss: move.winPercentLoss,
+        classification: move.classification,
+        isBrilliant: move.isBrilliant,
+        secondBestEval: move.secondBestEval,
+        bestMoveUci: move.bestMoveUci,
+        bestMoveSan: move.bestMoveSan,
+        pvUci: move.pvUci,
+        pvSan: move.pvSan,
+        opening: move.opening,
+        previousMoveTo: prevMove?.to,
+        previousMoveWasCapture: prevMove?.san.includes('x'),
+        context: 'game',
+      });
     }
 
     const fallbackOpening: OpeningInfo | undefined = game.openingName

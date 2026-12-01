@@ -50,7 +50,8 @@ function isValidCachedAnalysis(data: unknown): data is GameAnalysis {
       typeof move.classification === 'string' &&
       move.classification in CLASSIFICATION_META &&
       (move.isBrilliant === undefined || typeof move.isBrilliant === 'boolean') &&
-      (move.coachExplanation === undefined || typeof move.coachExplanation === 'string') &&
+      typeof move.coachExplanation === 'string' &&
+      move.coachExplanation.length > 0 &&
       Array.isArray(move.pvUci) &&
       Array.isArray(move.pvSan) &&
       move.pvSan.length === move.pvUci.length &&

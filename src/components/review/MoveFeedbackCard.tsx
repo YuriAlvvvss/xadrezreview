@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { GitBranch, Pause, Play, RotateCcw, Undo2 } from 'lucide-react';
 import { CLASSIFICATION_META } from '../../core/classifier';
+import { generateCoachExplanation, generatePvStepExplanation } from '../../core/coach';
 import { formatEngineScore } from '../../core/evaluation';
 import { formatPvLineTokens, type PvStep } from '../../core/pvLine';
 import type { EngineScore, MoveAnalysis } from '../../types/chess';
@@ -66,6 +67,44 @@ export function MoveFeedbackCard({
   const bestMoveLabel = currentMove?.bestMoveSan ?? currentMove?.bestMoveUci;
   const isCriticalMove = Boolean(moveMeta?.showBestMoveArrow);
 
+  const coachText = useMemo(() => {
+    if (isExploringPv && activePvStep && currentMove && pvStepIndex !== null) {
+      return generatePvStepExplanation(activePvStep, currentMove, pvStepIndex, pvSteps.length);
+    }
+
+    if (currentMove) {
+      if (currentMove.coachExplanation) {
+        return currentMove.coachExplanation;
+      }
+      return generateCoachExplanation({
+        fenBefore: currentMove.fenBefore,
+        fenAfter: currentMove.fenAfter,
+        san: currentMove.san,
+        uci: currentMove.uci,
+        from: currentMove.from,
+        to: currentMove.to,
+        promotion: currentMove.promotion,
+        color: currentMove.color,
+        evalBefore: currentMove.evalBefore,
+        evalAfter: currentMove.evalAfter,
+        whiteWinPercentBefore: currentMove.whiteWinPercentBefore,
+        whiteWinPercentAfter: currentMove.whiteWinPercentAfter,
+        winPercentLoss: currentMove.winPercentLoss,
+        classification: currentMove.classification,
+        isBrilliant: currentMove.isBrilliant,
+        secondBestEval: currentMove.secondBestEval,
+        bestMoveUci: currentMove.bestMoveUci,
+        bestMoveSan: currentMove.bestMoveSan,
+        pvUci: currentMove.pvUci,
+        pvSan: currentMove.pvSan,
+        opening: currentMove.opening,
+        context: 'game',
+      });
+    }
+
+    return 'Posição inicial da partida. Avance lance a lance ou clique em qualquer ponto do gráfico abaixo.';
+  }, [isExploringPv, activePvStep, currentMove, pvStepIndex, pvSteps.length]);
+
   // Mantém o chip PV ativo visível dentro da faixa horizontal sem rolar a página
   useEffect(() => {
     const strip = stripRef.current;
@@ -98,7 +137,7 @@ export function MoveFeedbackCard({
 
   return (
     <div
-      className={`flex shrink-0 flex-col justify-between gap-2 border-b px-3.5 py-2.5 transition-colors lg:h-[86px] ${
+      className={`flex shrink-0 flex-col justify-between gap-1.5 border-b px-3.5 py-2 transition-colors lg:h-[112px] ${
         isExploringPv
           ? 'border-emerald-500/35 bg-emerald-950/35'
           : 'border-white/[0.08] bg-[#262421]/75'
@@ -106,10 +145,10 @@ export function MoveFeedbackCard({
       role={isExploringPv ? 'status' : undefined}
       aria-live={isExploringPv && !isPvAutoPlaying ? 'polite' : undefined}
     >
-      {/* Linha 1: Selo/Status + Lance + Avaliação (altura fixa para estabilidade vertical) */}
+      {/* Linha 1 (h-6): Selo/Status + Lance + Avaliação */}
       {currentMove && moveMeta ? (
         isExploringPv && activePvStep && pvStepIndex !== null ? (
-          <div className="flex h-7 items-center justify-between gap-2">
+          <div className="flex h-6 items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5">
               <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-200 ring-1 ring-emerald-400/35">
                 {isPvAutoPlaying ? (
@@ -162,7 +201,7 @@ export function MoveFeedbackCard({
             </div>
           </div>
         ) : (
-          <div className="flex h-7 items-center justify-between gap-2">
+          <div className="flex h-6 items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5">
               <span
                 className={`inline-flex shrink-0 items-center gap-1 rounded-full py-0.5 pl-0.5 pr-2 text-[11px] font-semibold ${moveMeta.badgeClass}`}
@@ -216,7 +255,7 @@ export function MoveFeedbackCard({
           </div>
         )
       ) : (
-        <div className="flex h-7 items-center justify-between gap-2">
+        <div className="flex h-6 items-center justify-between gap-2">
           <span className="truncate text-xs font-semibold text-[#f3f1ed]">Posição inicial</span>
           <span className="shrink-0 rounded bg-[#1a1916] px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-[#f3f1ed] ring-1 ring-white/[0.08]">
             {formatEngineScore(currentEval)}
@@ -224,8 +263,24 @@ export function MoveFeedbackCard({
         </div>
       )}
 
-      {/* Linha 2: Faixa horizontal única da PV (sem quebra de linha) ou dica discreta */}
-      <div className="flex h-7 items-center gap-1.5">
+      {/* Linha 2 (h-8): Explicação curta do Treinador em PT-BR (até 2 linhas fixas no desktop) */}
+      <div className="flex min-h-[32px] items-center lg:h-8">
+        <p
+          className={`line-clamp-2 text-[11.5px] leading-[16px] ${
+            isExploringPv
+              ? 'text-emerald-100/90'
+              : currentMove
+                ? 'text-[#d6d2c9]'
+                : 'text-[#b5b0a6]'
+          }`}
+          title={coachText}
+        >
+          {coachText}
+        </p>
+      </div>
+
+      {/* Linha 3 (h-6): Ações contextuais + faixa horizontal única de chips da PV */}
+      <div className="flex h-6 items-center gap-1.5">
         {currentMove && canExplorePv && pvTokens.length > 0 ? (
           <>
             {!isExploringPv ? (
@@ -330,19 +385,23 @@ export function MoveFeedbackCard({
         ) : currentMove ? (
           <p className="truncate text-[11px] text-[#7d7870]">
             {currentMove.classification === 'book' && currentMove.opening
-              ? `Teoria de abertura: ${currentMove.opening.eco ? `${currentMove.opening.eco} • ` : ''}${currentMove.opening.name}`
+              ? `Teoria de abertura • ${currentMove.opening.eco ? `${currentMove.opening.eco} ` : ''}${currentMove.opening.name}`
               : 'Sem continuação adicional calculada para esta posição.'}
           </p>
         ) : (
           <p className="truncate text-[11px] text-[#7d7870]">
-            Use{' '}
+            Atalhos:{' '}
             <kbd className="rounded bg-[#2e2c28] px-1 py-0.5 font-mono text-[10px] text-[#b5b0a6]">
               ←
             </kbd>{' '}
             <kbd className="rounded bg-[#2e2c28] px-1 py-0.5 font-mono text-[10px] text-[#b5b0a6]">
               →
             </kbd>{' '}
-            ou clique no gráfico abaixo para revisar lance a lance.
+            navegar •{' '}
+            <kbd className="rounded bg-[#2e2c28] px-1 py-0.5 font-mono text-[10px] text-[#b5b0a6]">
+              F
+            </kbd>{' '}
+            virar tabuleiro
           </p>
         )}
       </div>
