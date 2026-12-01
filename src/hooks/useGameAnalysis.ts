@@ -114,6 +114,8 @@ export interface UseGameAnalysisResult {
   cancelAnalysis: () => void;
   clearAnalysis: () => void;
   clearError: () => void;
+  /** Retorna a instância compartilhada do StockfishClient (inicialização lazy do Worker) */
+  getEngineClient: () => StockfishClient;
 }
 
 export function useGameAnalysis(): UseGameAnalysisResult {
@@ -258,5 +260,6 @@ export function useGameAnalysis(): UseGameAnalysisResult {
     cancelAnalysis,
     clearAnalysis,
     clearError,
+    getEngineClient: ensureClient,
   };
 }

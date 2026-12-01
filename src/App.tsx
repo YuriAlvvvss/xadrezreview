@@ -43,6 +43,7 @@ export function App() {
     cancelAnalysis,
     clearAnalysis,
     clearError,
+    getEngineClient,
   } = useGameAnalysis();
 
   const {
@@ -188,6 +189,7 @@ export function App() {
               isRestoredFromCache={isRestoredFromCache}
               boardTheme={boardTheme}
               soundEnabled={soundEnabled}
+              getEngineClient={getEngineClient}
               onOpeningChange={handleOpeningChange}
             />
           </Suspense>
