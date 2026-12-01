@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { GitBranch, Play, Undo2 } from 'lucide-react';
+import { GitBranch, Pause, Play, RotateCcw, Undo2 } from 'lucide-react';
 import { CLASSIFICATION_META } from '../../core/classifier';
 import { formatEngineScore } from '../../core/evaluation';
 import { formatPvLineTokens, type PvStep } from '../../core/pvLine';
@@ -12,9 +12,12 @@ interface MoveFeedbackCardProps {
   pvSteps: PvStep[];
   isExploringPv: boolean;
   pvStepIndex: number | null;
+  isPvAutoPlaying: boolean;
+  pvAutoPlayCompleted: boolean;
   canExplorePv: boolean;
   onStartPv: (initialStepIndex?: number) => void;
   onSelectPvStep: (stepIndex: number) => void;
+  onTogglePvAutoPlay: () => void;
   onExitPv: () => void;
 }
 
@@ -28,9 +31,12 @@ export function MoveFeedbackCard({
   pvSteps,
   isExploringPv,
   pvStepIndex,
+  isPvAutoPlaying,
+  pvAutoPlayCompleted,
   canExplorePv,
   onStartPv,
   onSelectPvStep,
+  onTogglePvAutoPlay,
   onExitPv,
 }: MoveFeedbackCardProps) {
   const activeChipRef = useRef<HTMLButtonElement | null>(null);
@@ -39,6 +45,8 @@ export function MoveFeedbackCard({
   const moveMeta = currentMove ? CLASSIFICATION_META[currentMove.classification] : null;
   const activePvStep =
     isExploringPv && pvStepIndex !== null ? pvSteps[pvStepIndex] ?? null : null;
+  const isAtLastPvStep = pvStepIndex !== null && pvStepIndex >= pvSteps.length - 1;
+  const showPvReplay = !isPvAutoPlaying && (pvAutoPlayCompleted || isAtLastPvStep);
 
   const pvTokens = useMemo(() => {
     if (!currentMove || pvSteps.length === 0) return [];
@@ -96,7 +104,7 @@ export function MoveFeedbackCard({
           : 'border-white/[0.08] bg-[#262421]/75'
       }`}
       role={isExploringPv ? 'status' : undefined}
-      aria-live={isExploringPv ? 'polite' : undefined}
+      aria-live={isExploringPv && !isPvAutoPlaying ? 'polite' : undefined}
     >
       {/* Linha 1: Selo/Status + Lance + Avaliação (altura fixa para estabilidade vertical) */}
       {currentMove && moveMeta ? (
@@ -104,7 +112,14 @@ export function MoveFeedbackCard({
           <div className="flex h-7 items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5">
               <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-200 ring-1 ring-emerald-400/35">
-                <GitBranch className="h-3 w-3 text-emerald-300" aria-hidden="true" />
+                {isPvAutoPlaying ? (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-emerald-300 animate-pulse"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <GitBranch className="h-3 w-3 text-emerald-300" aria-hidden="true" />
+                )}
                 <span className="tabular-nums">
                   PV {pvStepIndex + 1}/{pvSteps.length}
                 </span>
@@ -226,9 +241,50 @@ export function MoveFeedbackCard({
                 <Play className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
                 <span>Ver melhor linha</span>
               </button>
+            ) : pvSteps.length > 1 ? (
+              <button
+                type="button"
+                onClick={onTogglePvAutoPlay}
+                title={
+                  isPvAutoPlaying
+                    ? 'Pausar reprodução da melhor linha'
+                    : showPvReplay
+                      ? 'Repetir melhor linha do início'
+                      : 'Continuar reprodução da melhor linha'
+                }
+                aria-label={
+                  isPvAutoPlaying
+                    ? 'Pausar reprodução da melhor linha'
+                    : showPvReplay
+                      ? 'Repetir melhor linha'
+                      : 'Continuar reprodução da melhor linha'
+                }
+                className={`inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                  isPvAutoPlaying
+                    ? 'bg-emerald-500/25 text-emerald-100 ring-1 ring-emerald-400/50 hover:bg-emerald-500/35'
+                    : 'bg-emerald-600/90 text-white hover:bg-emerald-500'
+                }`}
+              >
+                {isPvAutoPlaying ? (
+                  <>
+                    <Pause className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
+                    <span>Pausar</span>
+                  </>
+                ) : showPvReplay ? (
+                  <>
+                    <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                    <span>Repetir</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
+                    <span>Continuar</span>
+                  </>
+                )}
+              </button>
             ) : (
               <span className="shrink-0 text-[11px] font-medium text-emerald-300/90">
-                Melhor linha:
+                Melhor lance:
               </span>
             )}
 

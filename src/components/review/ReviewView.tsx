@@ -8,6 +8,7 @@ import {
 } from '../../core/pvLine';
 import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation';
 import type { GameAnalysis, GameSummary, OpeningInfo } from '../../types/chess';
+import type { ReviewMode } from '../../types/reviewMode';
 import { getMoveSoundKind, playChessSound, type ChessSoundKind } from '../../utils/chessSounds';
 import { BoardPanel } from './BoardPanel';
 import { MoveFeedbackCard } from './MoveFeedbackCard';
@@ -40,10 +41,7 @@ interface ReviewViewProps {
   onOpeningChange?: (opening?: OpeningInfo) => void;
 }
 
-interface PvExplorationState {
-  anchorPly: number;
-  stepIndex: number;
-}
+const PV_AUTOPLAY_INTERVAL_MS = 850;
 
 type ReviewPanelTab = 'summary' | 'moves';
 
@@ -67,20 +65,22 @@ export function ReviewView({
   const [orientation, setOrientation] = useState<'white' | 'black'>(() =>
     getInitialOrientation(analysis.game),
   );
-  const [pvState, setPvState] = useState<PvExplorationState | null>(null);
+  const [mode, setMode] = useState<ReviewMode>({ kind: 'main' });
   const [activeTab, setActiveTab] = useState<ReviewPanelTab>('summary');
   const hasAutoSwitchedTabRef = useRef(false);
 
-  // Garante reset limpo do modo de continuação sempre que a análise mudar
+  // Garante reset limpo do modo da revisão sempre que a análise mudar
   useEffect(() => {
-    setPvState(null);
+    setMode({ kind: 'main' });
   }, [analysis]);
 
   const totalPlies = analysis.moves.length;
   const currentMove = currentPly > 0 ? analysis.moves[currentPly - 1] ?? null : null;
 
   const anchorMove =
-    pvState !== null ? analysis.moves[pvState.anchorPly - 1] ?? null : currentMove;
+    mode.kind === 'pv' || mode.kind === 'retry'
+      ? analysis.moves[mode.anchorPly - 1] ?? null
+      : currentMove;
 
   const pvSteps = useMemo<PvStep[]>(() => {
     if (!anchorMove || anchorMove.pvUci.length === 0) {
@@ -97,14 +97,50 @@ export function ReviewView({
   }, [currentMove, pvSteps]);
 
   const isExploringPv =
-    pvState !== null && pvState.anchorPly === currentPly && pvSteps.length > 0;
+    mode.kind === 'pv' && mode.anchorPly === currentPly && pvSteps.length > 0;
+
+  const pvMaxStepIndex = Math.max(0, pvSteps.length - 1);
 
   const clampedPvStepIndex = isExploringPv
-    ? Math.max(0, Math.min(pvSteps.length - 1, pvState.stepIndex))
+    ? Math.max(0, Math.min(pvMaxStepIndex, mode.stepIndex))
     : null;
+
+  const isPvAutoPlaying = isExploringPv && mode.isAutoPlaying;
+  const pvAutoPlayCompleted = isExploringPv && mode.autoPlayCompleted;
+  const pvReplayToken = isExploringPv ? mode.replayToken : 0;
 
   const activePvStep =
     clampedPvStepIndex !== null ? pvSteps[clampedPvStepIndex] ?? null : null;
+
+  // Auto-play passo a passo na PV com setTimeout encadeado (zero vazamento de timer)
+  useEffect(() => {
+    if (!isPvAutoPlaying || clampedPvStepIndex === null) return;
+
+    if (clampedPvStepIndex >= pvMaxStepIndex) {
+      setMode((prev) =>
+        prev.kind === 'pv'
+          ? { ...prev, isAutoPlaying: false, autoPlayCompleted: true }
+          : prev,
+      );
+      return;
+    }
+
+    const timerId = window.setTimeout(() => {
+      setMode((prev) => {
+        if (prev.kind !== 'pv' || !prev.isAutoPlaying) return prev;
+        const nextIndex = Math.min(pvMaxStepIndex, prev.stepIndex + 1);
+        const reachedEnd = nextIndex >= pvMaxStepIndex;
+        return {
+          ...prev,
+          stepIndex: nextIndex,
+          isAutoPlaying: !reachedEnd,
+          autoPlayCompleted: reachedEnd,
+        };
+      });
+    }, PV_AUTOPLAY_INTERVAL_MS);
+
+    return () => window.clearTimeout(timerId);
+  }, [isPvAutoPlaying, clampedPvStepIndex, pvMaxStepIndex]);
 
   const handleManualTabChange = useCallback((nextTab: ReviewPanelTab) => {
     hasAutoSwitchedTabRef.current = true;
@@ -119,13 +155,13 @@ export function ReviewView({
   }, []);
 
   const handleExitPv = useCallback(() => {
-    setPvState(null);
+    setMode({ kind: 'main' });
   }, []);
 
   const handleSelectPly = useCallback(
     (ply: number) => {
       const clamped = Math.max(0, Math.min(totalPlies, ply));
-      setPvState(null);
+      setMode({ kind: 'main' });
       setCurrentPly(clamped);
     },
     [totalPlies],
@@ -143,23 +179,41 @@ export function ReviewView({
     (initialStepIndex?: number) => {
       if (!currentMove || pvSteps.length === 0) return;
 
-      let targetIndex: number;
+      const maxIdx = pvSteps.length - 1;
+
       if (typeof initialStepIndex === 'number') {
-        targetIndex = Math.max(0, Math.min(pvSteps.length - 1, initialStepIndex));
-      } else {
-        const playedEqualsTopPv =
-          currentMove.uci.toLowerCase() === pvSteps[0].uci.toLowerCase();
-        if (playedEqualsTopPv) {
-          if (pvSteps.length <= 1) return;
-          targetIndex = 1;
-        } else {
-          targetIndex = 0;
-        }
+        const clamped = Math.max(0, Math.min(maxIdx, initialStepIndex));
+        setMode({
+          kind: 'pv',
+          anchorPly: currentMove.ply,
+          stepIndex: clamped,
+          isAutoPlaying: false,
+          autoPlayCompleted: clamped >= maxIdx,
+          replayToken: 0,
+        });
+        return;
       }
 
-      setPvState({
+      const playedEqualsTopPv =
+        currentMove.uci.toLowerCase() === pvSteps[0].uci.toLowerCase();
+
+      let targetIndex: number;
+      if (playedEqualsTopPv) {
+        if (pvSteps.length <= 1) return;
+        targetIndex = 1;
+      } else {
+        targetIndex = 0;
+      }
+
+      const reachedEnd = pvSteps.length <= 1 || targetIndex >= maxIdx;
+
+      setMode({
+        kind: 'pv',
         anchorPly: currentMove.ply,
         stepIndex: targetIndex,
+        isAutoPlaying: !reachedEnd,
+        autoPlayCompleted: reachedEnd,
+        replayToken: 0,
       });
     },
     [currentMove, pvSteps],
@@ -168,58 +222,135 @@ export function ReviewView({
   const handleSelectPvStep = useCallback(
     (stepIndex: number) => {
       if (!currentMove || pvSteps.length === 0) return;
-      const clamped = Math.max(0, Math.min(pvSteps.length - 1, stepIndex));
-      setPvState({
+      const maxIdx = pvSteps.length - 1;
+      const clamped = Math.max(0, Math.min(maxIdx, stepIndex));
+      setMode((prev) => ({
+        kind: 'pv',
         anchorPly: currentMove.ply,
         stepIndex: clamped,
-      });
+        isAutoPlaying: false,
+        autoPlayCompleted: clamped >= maxIdx,
+        replayToken: prev.kind === 'pv' ? prev.replayToken : 0,
+      }));
     },
     [currentMove, pvSteps],
   );
 
+  const handleTogglePvAutoPlay = useCallback(() => {
+    if (!currentMove || pvSteps.length <= 1) return;
+
+    const maxIdx = pvSteps.length - 1;
+    const playedEqualsTopPv =
+      currentMove.uci.toLowerCase() === pvSteps[0].uci.toLowerCase();
+
+    setMode((prev) => {
+      if (prev.kind !== 'pv') return prev;
+
+      if (prev.isAutoPlaying) {
+        return {
+          ...prev,
+          isAutoPlaying: false,
+          autoPlayCompleted: false,
+        };
+      }
+
+      // Se chegou ao fim da linha, reinicia a reprodução do começo
+      if (prev.autoPlayCompleted || prev.stepIndex >= maxIdx) {
+        const replayStartIndex = playedEqualsTopPv && pvSteps.length > 2 ? 1 : 0;
+        return {
+          ...prev,
+          stepIndex: replayStartIndex,
+          isAutoPlaying: true,
+          autoPlayCompleted: false,
+          replayToken: prev.replayToken + 1,
+        };
+      }
+
+      // Ao clicar "Continuar" estando pausado no meio da linha, avança imediatamente 1 passo
+      const nextIndex = Math.min(maxIdx, prev.stepIndex + 1);
+      const reachedEnd = nextIndex >= maxIdx;
+      return {
+        ...prev,
+        stepIndex: nextIndex,
+        isAutoPlaying: !reachedEnd,
+        autoPlayCompleted: reachedEnd,
+      };
+    });
+  }, [currentMove, pvSteps]);
+
   const handleFirst = useCallback(() => {
     if (isExploringPv) {
-      setPvState((prev) => (prev ? { ...prev, stepIndex: 0 } : null));
+      setMode((prev) =>
+        prev.kind === 'pv'
+          ? {
+              ...prev,
+              stepIndex: 0,
+              isAutoPlaying: false,
+              autoPlayCompleted: pvSteps.length <= 1,
+            }
+          : prev,
+      );
       return;
     }
     setCurrentPly(0);
-  }, [isExploringPv]);
+  }, [isExploringPv, pvSteps.length]);
 
   const handlePrev = useCallback(() => {
     if (isExploringPv) {
-      setPvState((prev) =>
-        prev ? { ...prev, stepIndex: Math.max(0, prev.stepIndex - 1) } : null,
-      );
+      setMode((prev) => {
+        if (prev.kind !== 'pv') return prev;
+        const nextIndex = Math.max(0, prev.stepIndex - 1);
+        return {
+          ...prev,
+          stepIndex: nextIndex,
+          isAutoPlaying: false,
+          autoPlayCompleted: nextIndex >= pvMaxStepIndex,
+        };
+      });
       return;
     }
     setCurrentPly((prev) => Math.max(0, prev - 1));
-  }, [isExploringPv]);
+  }, [isExploringPv, pvMaxStepIndex]);
 
   const handleNext = useCallback(() => {
     if (isExploringPv) {
-      const maxIndex = Math.max(0, pvSteps.length - 1);
-      setPvState((prev) =>
-        prev ? { ...prev, stepIndex: Math.min(maxIndex, prev.stepIndex + 1) } : null,
-      );
+      setMode((prev) => {
+        if (prev.kind !== 'pv') return prev;
+        const nextIndex = Math.min(pvMaxStepIndex, prev.stepIndex + 1);
+        return {
+          ...prev,
+          stepIndex: nextIndex,
+          isAutoPlaying: false,
+          autoPlayCompleted: nextIndex >= pvMaxStepIndex,
+        };
+      });
       return;
     }
     if (totalPlies > 0) {
       triggerFirstNavAutoSwitch();
     }
     setCurrentPly((prev) => Math.min(totalPlies, prev + 1));
-  }, [isExploringPv, pvSteps.length, totalPlies, triggerFirstNavAutoSwitch]);
+  }, [isExploringPv, pvMaxStepIndex, totalPlies, triggerFirstNavAutoSwitch]);
 
   const handleLast = useCallback(() => {
     if (isExploringPv) {
-      const maxIndex = Math.max(0, pvSteps.length - 1);
-      setPvState((prev) => (prev ? { ...prev, stepIndex: maxIndex } : null));
+      setMode((prev) =>
+        prev.kind === 'pv'
+          ? {
+              ...prev,
+              stepIndex: pvMaxStepIndex,
+              isAutoPlaying: false,
+              autoPlayCompleted: true,
+            }
+          : prev,
+      );
       return;
     }
     if (totalPlies > 0) {
       triggerFirstNavAutoSwitch();
     }
     setCurrentPly(totalPlies);
-  }, [isExploringPv, pvSteps.length, totalPlies, triggerFirstNavAutoSwitch]);
+  }, [isExploringPv, pvMaxStepIndex, totalPlies, triggerFirstNavAutoSwitch]);
 
   const handleFlip = useCallback(
     () => setOrientation((prev) => (prev === 'white' ? 'black' : 'white')),
@@ -287,25 +418,41 @@ export function ReviewView({
     soundEnabledRef.current = soundEnabled;
   }, [soundEnabled]);
 
-  const prevNavRef = useRef<{ ply: number; pvIndex: number | null } | null>(null);
+  const prevNavRef = useRef<{ ply: number; pvIndex: number | null; replayToken: number } | null>(
+    null,
+  );
 
   useEffect(() => {
     const prev = prevNavRef.current;
-    const next = { ply: currentPly, pvIndex: clampedPvStepIndex };
+    const next = {
+      ply: currentPly,
+      pvIndex: clampedPvStepIndex,
+      replayToken: pvReplayToken,
+    };
     prevNavRef.current = next;
 
     // Mount inicial / nova partida (ReviewView remonta por `key`): silêncio
     if (!prev) return;
-    // Virar tabuleiro, trocar abas ou re-render sem mudança de posição: silêncio
-    if (prev.ply === next.ply && prev.pvIndex === next.pvIndex) return;
+    // Virar tabuleiro, pausar/trocar abas ou re-render sem mudança de posição: silêncio
+    if (
+      prev.ply === next.ply &&
+      prev.pvIndex === next.pvIndex &&
+      prev.replayToken === next.replayToken
+    ) {
+      return;
+    }
     if (!soundEnabledRef.current) return;
 
     let kind: ChessSoundKind = 'move';
 
     if (next.pvIndex !== null) {
-      // Dentro da melhor linha (PV): avanço = entrar na PV ou passo maior; recuo = timbre neutro
+      // Dentro da melhor linha (PV): avanço, entrada ou reinício via Repetir tocam o timbre do lance
+      const isReplayRestart = prev.replayToken !== next.replayToken;
       const isForward =
-        prev.ply !== next.ply || prev.pvIndex === null || next.pvIndex > prev.pvIndex;
+        prev.ply !== next.ply ||
+        prev.pvIndex === null ||
+        next.pvIndex > prev.pvIndex ||
+        isReplayRestart;
       const step = pvSteps[next.pvIndex];
       if (isForward && step) {
         kind = getMoveSoundKind(step.san);
@@ -319,7 +466,7 @@ export function ReviewView({
     // Saída da PV no mesmo lance (Esc / Voltar): timbre neutro `move`
 
     playChessSound(kind);
-  }, [currentPly, clampedPvStepIndex, pvSteps, currentMove]);
+  }, [currentPly, clampedPvStepIndex, pvReplayToken, pvSteps, currentMove]);
 
   const { whiteHasMoves, blackHasMoves } = useMemo(
     () => ({
@@ -418,9 +565,12 @@ export function ReviewView({
           pvSteps={pvSteps}
           isExploringPv={isExploringPv}
           pvStepIndex={clampedPvStepIndex}
+          isPvAutoPlaying={isPvAutoPlaying}
+          pvAutoPlayCompleted={pvAutoPlayCompleted}
           canExplorePv={canExplorePv}
           onStartPv={handleStartPv}
           onSelectPvStep={handleSelectPvStep}
+          onTogglePvAutoPlay={handleTogglePvAutoPlay}
           onExitPv={handleExitPv}
         />
 
